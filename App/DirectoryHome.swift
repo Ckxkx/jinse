@@ -75,7 +75,7 @@ struct DirectoryHome:View {
                         Image("JournalMark").resizable().frame(width: 34, height: 34)
                             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             .accessibilityHidden(true)
-                        Text("锦瑟手记").font(.title3.weight(.semibold))
+                        Text("Strings").font(.title3.weight(.semibold))
                     }
                     Spacer()
                     Button {  focused=false;settings() } label:{

@@ -15,7 +15,7 @@ struct PickedFile: Transferable {
     }
 }
 enum MediaIO {
-    static func thumbnail(_ file:URL,video:Bool) async throws -> UIImage {
+    static func thumbnail(_ file:URL,video:Bool, maxPixelSize: Int = 900) async throws -> UIImage {
         if video {
             let generator=AVAssetImageGenerator(asset:AVURLAsset(url:file))
             generator.appliesPreferredTrackTransform=true; generator.maximumSize=CGSize(width:900,height:900)
@@ -24,7 +24,7 @@ enum MediaIO {
         }
         guard let source=CGImageSourceCreateWithURL(file as CFURL,nil),
               let frame=CGImageSourceCreateThumbnailAtIndex(source,0,[
-                kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:900,kCGImageSourceCreateThumbnailWithTransform:true
+                kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:maxPixelSize,kCGImageSourceCreateThumbnailWithTransform:true
               ] as CFDictionary) else { throw Problem("无法读取图片。") }
         return UIImage(cgImage:frame)
     }

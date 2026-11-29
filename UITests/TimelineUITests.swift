@@ -19,7 +19,7 @@ final class TimelineUITests:XCTestCase {
         XCTAssertTrue(app.staticTexts["Weekend"].waitForExistence(timeout: 5))
         app.buttons["添加事件"].tap()
         app.textFields["小标题"].tap();app.textFields["小标题"].typeText("Weekend walk")
-        app.buttons["状态"].tap();app.buttons["暂时挂起"].tap();app.buttons["保存"].tap()
+        app.buttons["暂时挂起"].tap();app.buttons["保存"].tap()
         XCTAssertTrue(app.buttons["Weekend walk"].waitForExistence(timeout:10))
         app.buttons["Weekend walk"].tap();XCTAssertTrue(app.buttons["编辑"].exists)
     }

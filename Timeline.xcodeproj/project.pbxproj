@@ -276,7 +276,7 @@
 				<key>GENERATE_INFOPLIST_FILE</key>
 				<string>YES</string>
 				<key>INFOPLIST_KEY_CFBundleDisplayName</key>
-				<string>我的时间线</string>
+				<string>Strings</string>
 				<key>INFOPLIST_KEY_ITSAppUsesNonExemptEncryption</key>
 				<string>NO</string>
 				<key>INFOPLIST_KEY_NSMicrophoneUsageDescription</key>
@@ -544,7 +544,7 @@
 				<key>GENERATE_INFOPLIST_FILE</key>
 				<string>YES</string>
 				<key>INFOPLIST_KEY_CFBundleDisplayName</key>
-				<string>我的时间线</string>
+				<string>Strings</string>
 				<key>INFOPLIST_KEY_ITSAppUsesNonExemptEncryption</key>
 				<string>NO</string>
 				<key>INFOPLIST_KEY_NSMicrophoneUsageDescription</key>

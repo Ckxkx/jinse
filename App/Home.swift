@@ -35,7 +35,7 @@ struct Home:View {
 
                 }
                 .navigationDestination(item: $route) { topic in
-                    timeline(topic: topic).id(topic).toolbarBackground(.hidden, for: .navigationBar).navigationBarTitleDisplayMode(.inline)
+                    timeline(topic: topic).id(topic).toolbarBackground(.hidden, for: .navigationBar).navigationBarTitleDisplayMode(.inline).tint(Color(uiColor: .label))
                 }
             }
             .tabItem { Label("首页",systemImage:"house") }.tag(0)
@@ -149,7 +149,7 @@ struct TimelineRow:View {
     var body:some View {
         HStack(alignment:.top,spacing:0) {
             VStack(alignment:.trailing,spacing:6) {
-                Text(item.date,format:.dateTime.hour(.twoDigits(amPM:.omitted)).minute()).font(.system(.subheadline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Color.blue)
+                Text(verbatim: String(format: "%02d:%02d", Calendar.current.component(.hour, from: item.date), Calendar.current.component(.minute, from: item.date))).lineLimit(1).minimumScaleFactor(0.8).font(.system(.subheadline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Color.blue)
                 if first {
                     if !Calendar.current.isDate(item.date,equalTo:Date(),toGranularity:.year){Text(item.date,format:.dateTime.year())}
                     ViewThatFits(in: .horizontal) {
@@ -163,12 +163,11 @@ struct TimelineRow:View {
             }.font(.caption).foregroundStyle(.secondary).frame(width:min(column,105),alignment:.trailing)
             Color.clear.frame(width:22)
             VStack(alignment:.leading,spacing:9) {
-                ViewThatFits(in:.horizontal) {
-                    HStack(alignment:.firstTextBaseline){title.fixedSize();status.fixedSize()}
-                    VStack(alignment:.leading,spacing:5){title;status}
-                }
+                title.frame(maxWidth: .infinity, alignment: .leading)
                 if !item.title.isEmpty && !item.body.isEmpty { Button(action:open){Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineSpacing(3).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
                 if !item.media.isEmpty { Gallery(media:item.media,dir:dir,preview:preview) }
+                StatusRail(selection: Binding(get: { item.status }, set: change))
+                if !lastRow { Divider().padding(.top, 6) }
             }.frame(maxWidth:.infinity,alignment:.leading)
         }.padding(.bottom,lastRow ? 0 : (nextDay ? 44:30))
         .background(alignment:.topLeading){
@@ -196,7 +195,7 @@ struct TimelineRow:View {
         return cleaned.isEmpty ? item.title : cleaned
     }
     var title:some View { Button(action:open){Text(displayTitle).font(item.title.isEmpty ? .body : .headline.weight(.bold)).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
-    var status:some View { Menu { ForEach(StateTag.allCases,id:\.self){s in Button {change(s)} label:{Label(s.rawValue,systemImage:s.icon)} } } label:{Label(item.status.rawValue,systemImage:item.status.icon).font(.caption).foregroundStyle(accent)} }
+
 }
 struct Gallery:View {
     let media:[Attachment],dir:URL,preview:(Attachment)->Void
@@ -226,9 +225,11 @@ private struct EventCalendar: View {
     @Binding var selected: Date
     let open: (Moment) -> Void
     @Environment(\.calendar) private var calendar
+    @AppStorage("profilePhoto") private var avatarData = Data()
     @State private var choosingDate = false
 
     var body: some View {
+        let avatar = UIImage(data: avatarData)
         let byDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.date) }
         let day = calendar.startOfDay(for: selected)
         let sections = Dictionary(grouping: byDay[day] ?? [], by: \.topicName)
@@ -273,9 +274,12 @@ private struct EventCalendar: View {
                                 .frame(width: 36, height: 36)
                                 .overlay(alignment: .topTrailing) {
                                     if marked {
-                                        Image("SpiderMask").resizable().scaledToFit()
-                                            .frame(width: 17, height: 19)
-                                            .rotationEffect(.degrees(10))
+                                        Group {
+                                            if let avatar { Image(uiImage: avatar).resizable().scaledToFill() }
+                                            else { Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary) }
+                                        }
+                                            .frame(width: 18, height: 18).clipShape(Circle())
+                                            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1))
                                             .offset(x: 4, y: -3)
                                             .accessibilityHidden(true)
                                     }
@@ -310,5 +314,58 @@ private struct EventCalendar: View {
                 }
             }
         }.padding().buttonStyle(.plain)
+    }
+}
+
+struct StatusRail: View {
+    @Binding var selection: StateTag
+    @Environment(\.colorScheme) private var scheme
+    @Namespace private var railAnimation
+    @State private var hover: StateTag?
+    private let states: [StateTag] = [.open, .paused, .done]
+    var body: some View {
+        let active = hover ?? selection
+        let tint: Color = active == .done ? .green : active == .paused ? .orange : .blue
+        HStack(spacing: 0) {
+            ForEach(states, id: \.self) { state in
+                Button {
+                    if selection != state { selection = state }
+                } label: {
+                    Text(state.rawValue).font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background {
+                            if state == active { Capsule().fill(tint.opacity(scheme == .dark ? 0.42 : 0.26)).matchedGeometryEffect(id: "selection", in: railAnimation) }
+                        }
+                }.buttonStyle(.plain).accessibilityAddTraits(state == selection ? .isSelected : [])
+            }
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear.preference(key: RailWidth.self, value: geo.size.width)
+            }
+        }
+        .onPreferenceChange(RailWidth.self) { width = $0 }
+        .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                if abs(value.translation.width) > abs(value.translation.height) { hover = state(at: value.location.x) }
+                else { hover = nil }
+            }
+            .onEnded { value in
+                defer { hover = nil }
+                if hover != nil {
+                    let target = state(at: value.location.x)
+                    if selection != target { selection = target }
+                }
+            })
+        .padding(3).background(Color.secondary.opacity(0.11), in: Capsule())
+        .animation(.easeOut(duration: 0.15), value: active)
+    }
+    @State private var width: CGFloat = 1
+    private func state(at x: CGFloat) -> StateTag {
+        states[min(2, max(0, Int(x / max(1, width) * 3)))]
+    }
+    private struct RailWidth: PreferenceKey {
+        static var defaultValue: CGFloat { 0 }
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
     }
 }

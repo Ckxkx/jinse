@@ -39,7 +39,9 @@ struct CoverImage: View {
         }
         .task(id: cover?.file ?? title) {
             if let cover {
-                let result = await MediaIO.cached(cover, at: book.media)
+                let result: UIImage?
+                if thumbnail { result = await MediaIO.cached(cover, at: book.media) }
+                else { result = try? await MediaIO.thumbnail(book.media.appending(path: cover.file), video: false, maxPixelSize: 3072) }
                 if !Task.isCancelled { image = result }
             } else {
                 let key = SHA256.hash(data: Data(title.utf8)).map { String(format: "%02x", $0) }.joined()

@@ -224,7 +224,7 @@ struct Settings:View {
     }
     func export(){
         working="正在导出完整备份…";let items=book.items,media=book.media
-        Task{defer{working=""};do{exporting=try await Task.detached{let url=try tempFolder().appending(path:"锦瑟-未加密.jinse");try Archive.write(items,media:media,to:url);return url}.value}catch{note=error.localizedDescription}}
+        Task{defer{working=""};do{exporting=try await Task.detached{let url=try tempFolder().appending(path:"Strings-未加密.jinse");try Archive.write(items,media:media,to:url);return url}.value}catch{note=error.localizedDescription}}
     }
     func apply(_ input:ImportBatch,replace:Bool){
         working="正在写入…"

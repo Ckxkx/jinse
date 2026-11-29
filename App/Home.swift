@@ -227,11 +227,9 @@ private struct EventCalendar: View {
     @Binding var selected: Date
     let open: (Moment) -> Void
     @Environment(\.calendar) private var calendar
-    @AppStorage("profilePhoto") private var avatarData = Data()
     @State private var choosingDate = false
 
     var body: some View {
-        let avatar = UIImage(data: avatarData)
         let byDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.date) }
         let day = calendar.startOfDay(for: selected)
         let sections = Dictionary(grouping: byDay[day] ?? [], by: \.topicName)
@@ -273,19 +271,15 @@ private struct EventCalendar: View {
                                     if active { Circle().fill(Color.primary).frame(width: 31, height: 31) }
                                     Text(String(number)).foregroundStyle(active ? Color(uiColor: .systemBackground) : Color.primary)
                                 }
-                                .frame(width: 36, height: 36)
-                                .overlay(alignment: .topTrailing) {
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .overlay(alignment: .bottom) {
                                     if marked {
-                                        Group {
-                                            if let avatar { Image(uiImage: avatar).resizable().scaledToFill() }
-                                            else { Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary) }
-                                        }
-                                            .frame(width: 18, height: 18).clipShape(Circle())
-                                            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1))
-                                            .offset(x: 4, y: -3)
+                                        Circle().fill(Color.primary)
+                                            .frame(width: 4, height: 4)
                                             .accessibilityHidden(true)
                                     }
-                                }.frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text(date, format: .dateTime.month().day()))
                             .accessibilityValue(marked ? "有记录" : "无记录")

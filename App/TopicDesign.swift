@@ -34,7 +34,10 @@ struct CoverImage: View {
         GeometryReader { geometry in
             Image(uiImage: image ?? UIImage(named: fallback) ?? UIImage())
                 .resizable().scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .scaleEffect(thumbnail ? 1 : 1.2)
+                .offset(y: thumbnail ? 0 : geometry.size.height * 0.10)
+                .clipped()
         }
         .task(id: cover?.file ?? title) {
             if let cover {
@@ -60,17 +63,12 @@ struct TopicBanner: View {
     let title: String
     @ObservedObject var book: Library
     let topInset: CGFloat
-    let back: () -> Void
     @State private var selection: PhotosPickerItem?
     @State private var error = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Button(action: back) {
-                    Image(systemName: "chevron.backward").frame(width: 44, height: 44)
-                        .background(.regularMaterial, in: Circle())
-                }.accessibilityLabel("返回首页")
                 Spacer()
                 PhotosPicker(selection: $selection, matching: .images) {
                     Image(systemName: "photo.badge.plus").frame(width: 44, height: 44)

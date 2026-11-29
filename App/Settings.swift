@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -52,6 +53,8 @@ import UniformTypeIdentifiers
     }
 }
 struct Settings:View {
+    @AppStorage("profilePhoto") private var avatarData = Data()
+    @State private var avatarPick: PhotosPickerItem?
     @AppStorage("appearance") private var appearance="system"
     @ObservedObject var book:Library
     @ObservedObject var sync:SyncController
@@ -69,6 +72,21 @@ struct Settings:View {
     var body:some View {
         NavigationStack{
             Form {
+                Section("个人资料") {
+                    PhotosPicker(selection: $avatarPick, matching: .images) {
+                        Label("更换头像", systemImage: "person.crop.circle")
+                    }
+                    .task(id: avatarPick) {
+                        guard let avatarPick else { return }
+                        do {
+                            guard let data = try await avatarPick.loadTransferable(type: Data.self),
+                                  let image = UIImage(data: data),
+                                  let small = await image.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 240)),
+                                  let jpeg = small.jpegData(compressionQuality: 0.85) else { throw Problem("无法读取头像。") }
+                            if !Task.isCancelled { avatarData = jpeg }
+                        } catch { note = error.localizedDescription }
+                    }
+                }
                 Section("外观") {
                     Picker("显示模式", selection:$appearance) {
                         Text("跟随系统").tag("system")
@@ -98,7 +116,7 @@ struct Settings:View {
                 Section("最近删除"){
                     let removed=book.items.filter(\.deleted)
                     if removed.isEmpty{Text("暂无删除的记录").foregroundStyle(.secondary)}
-                    ForEach(removed){v in HStack{Text(v.heading);Spacer();Button("恢复"){book.change(v){$0.deleted=false}}}}
+                    ForEach(removed){v in HStack{Text(v.isTimeline == true ? "时间线 · "+v.topicName : v.heading);Spacer();Button("恢复"){book.change(v){$0.deleted=false}}}}
                 }
                 if !working.isEmpty{ProgressView(working)}
                 if !note.isEmpty{Text(note)}

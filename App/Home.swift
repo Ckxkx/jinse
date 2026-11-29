@@ -33,25 +33,15 @@ struct Home:View {
                     topic=filter;scope=nil
                     query=keyword
                     insideTimeline = true
-                    calendarDate=book.items.first { !$0.deleted && $0.topicName==filter }?.date ?? Date()
 
                 }
                 .navigationDestination(isPresented: $insideTimeline) {
-                    timeline.navigationBarBackButtonHidden().toolbar(.hidden, for: .navigationBar)
+                    timeline.toolbarBackground(.hidden, for: .navigationBar).navigationBarTitleDisplayMode(.inline)
                 }
             }
             .tabItem { Label("首页",systemImage:"house") }.tag(0)
             ScrollView {
-                DatePicker("日期", selection:$calendarDate, displayedComponents:.date)
-                    .datePickerStyle(.graphical).padding(.horizontal)
-                VStack(alignment:.leading,spacing:14){
-                    Text(topic).font(.headline)
-                    let events=book.events.filter { !$0.deleted && $0.topicName==topic && Calendar.current.isDate($0.date,inSameDayAs:calendarDate) }
-                    if events.isEmpty { Text("当天没有事件").foregroundStyle(.secondary) }
-                    ForEach(events){ item in
-                        Button {selected=item} label:{HStack{Text(item.date,style:.time).monospacedDigit();Text(item.heading);Spacer();Image(systemName:item.status.icon)}}
-                    }
-                }.frame(maxWidth:.infinity,alignment:.leading).padding()
+                EventCalendar(events: book.events.filter { !$0.deleted }, selected: $calendarDate) { selected = $0 }
             }.tabItem { Label("日历",systemImage:"calendar") }.tag(2)
         }
             .sheet(isPresented:$create){Composer(initial:nil,book:book,topic:topic)}
@@ -76,8 +66,7 @@ struct Home:View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
-                    TopicBanner(title: topic, book: book, topInset: geometry.safeAreaInsets.top,
-                                back: { insideTimeline = false }).id(topic)
+                    TopicBanner(title: topic, book: book, topInset: geometry.safeAreaInsets.top).id(topic)
 
                     HStack {
                         Text("事件").font(.headline)
@@ -189,8 +178,14 @@ struct TimelineRow:View {
 struct Gallery:View {
     let media:[Attachment],dir:URL,preview:(Attachment)->Void
     var body:some View {
-        if media.count==1,let a=media.first {Button {preview(a)} label:{Tile(asset:a,dir:dir).aspectRatio(CGFloat(a.ratio),contentMode:.fit)}.buttonStyle(JournalPress())}
-        else { LazyVGrid(columns:[GridItem(.adaptive(minimum:76))],spacing:5){ForEach(media){a in Button {preview(a)} label:{Tile(asset:a,dir:dir).aspectRatio(1,contentMode:.fit)}.buttonStyle(JournalPress())}} }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 68, maximum: 76), spacing: 6)], alignment: .leading, spacing: 6) {
+            ForEach(media) { asset in
+                Button { preview(asset) } label: {
+                    Tile(asset: asset, dir: dir).frame(width: 68, height: 68)
+                }.buttonStyle(JournalPress())
+            }
+        }
+
     }
 }
 
@@ -200,5 +195,84 @@ struct JournalPress:ButtonStyle {
         configuration.label
             .opacity(configuration.isPressed ? 0.72:1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985:1)
+    }
+}
+
+private struct EventCalendar: View {
+    let events: [Moment]
+    @Binding var selected: Date
+    let open: (Moment) -> Void
+    @Environment(\.calendar) private var calendar
+    @State private var choosingDate = false
+
+    var body: some View {
+        let byDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.date) }
+        let day = calendar.startOfDay(for: selected)
+        let sections = Dictionary(grouping: byDay[day] ?? [], by: \.topicName)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button { choosingDate = true } label: {
+                    HStack {
+                        Text(selected, format: .dateTime.year().month(.wide))
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                }.popover(isPresented: $choosingDate) {
+                    DatePicker("跳转到日期", selection: $selected, displayedComponents: .date)
+                        .datePickerStyle(.wheel).padding().presentationCompactAdaptation(.popover)
+                }
+                Spacer()
+                ForEach([-1, 1], id: \.self) { step in
+                    Button {
+                        if let date = calendar.date(byAdding: .month, value: step, to: selected) { selected = date }
+                    } label: {
+                        Image(systemName: step < 0 ? "chevron.left" : "chevron.right").frame(width: 44, height: 44)
+                    }.accessibilityLabel(step < 0 ? "上个月" : "下个月")
+                }
+            }.font(.headline)
+            if let start = calendar.dateInterval(of: .month, for: day)?.start,
+               let days = calendar.range(of: .day, in: .month, for: day) {
+                let leading = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 5) {
+                    ForEach(0..<7, id: \.self) { index in
+                        Text(calendar.shortStandaloneWeekdaySymbols[(calendar.firstWeekday - 1 + index) % 7])
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(0..<leading, id: \.self) { _ in Color.clear.frame(height: 44) }
+                    ForEach(Array(days), id: \.self) { number in
+                        if let date = calendar.date(byAdding: .day, value: number - 1, to: start) {
+                            let marked = byDay[calendar.startOfDay(for: date)] != nil
+                            let active = calendar.isDate(date, inSameDayAs: day)
+                            Button { selected = date } label: {
+                                ZStack {
+                                    if active { Circle().fill(Color.primary).frame(width: 31, height: 31) }
+                                    if marked {
+                                        Circle().stroke(.blue, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4.4]))
+                                            .frame(width: 38, height: 38)
+                                    }
+                                    Text(String(number)).foregroundStyle(active ? Color(uiColor: .systemBackground) : Color.primary)
+                                }.frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .accessibilityLabel(Text(date, format: .dateTime.month().day()))
+                            .accessibilityValue(marked ? "有记录" : "无记录")
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            if sections.isEmpty { Text("当天没有事件").foregroundStyle(.secondary).padding(.top) }
+            ForEach(sections.keys.sorted(), id: \.self) { name in
+                Text(name).font(.headline).padding(.top, 8)
+                ForEach(sections[name] ?? []) { item in
+                    Button { open(item) } label: {
+                        HStack {
+                            Text(item.date, style: .time).monospacedDigit()
+                            Text(item.heading).multilineTextAlignment(.leading)
+                            Spacer()
+                            Image(systemName: item.status.icon)
+                        }.frame(minHeight: 40)
+                    }
+                }
+            }
+        }.padding().buttonStyle(.plain)
     }
 }

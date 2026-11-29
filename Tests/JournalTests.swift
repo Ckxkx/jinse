@@ -4,6 +4,22 @@ import SwiftData
 @testable import Timeline
 
 final class JournalTests:XCTestCase {
+    @MainActor func testTrashAndRestoreImplicitTimeline() throws {
+        let root = try tempFolder()
+        defer { try? files.removeItem(at: root) }
+        let book = Library(root: root)
+        var event = Moment()
+        event.topic = "生活手记"
+        try book.save(event)
+        book.trashTopic("生活手记")
+        XCTAssertFalse(book.topicNames.contains("生活手记"))
+        XCTAssertTrue(book.events.isEmpty)
+        let removed = try XCTUnwrap(book.items.first { $0.isTimeline == true && $0.deleted })
+        book.change(removed) { $0.deleted = false }
+        XCTAssertEqual(book.events.map(\.id), [event.id])
+        XCTAssertTrue(book.topicNames.contains("生活手记"))
+    }
+
     func testBackdatedHistoryAndRoundtrip() throws {
         let dir=try tempFolder();defer{try? files.removeItem(at:dir)}
         var item=Moment();item.date=Date().addingTimeInterval(-86400);item.body="昨天沿着海岸走了一小时。";item.status = .paused

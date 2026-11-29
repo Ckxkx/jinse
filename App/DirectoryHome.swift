@@ -28,6 +28,18 @@ struct DirectoryHome:View {
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focused:Bool
     @State private var creating = false
+    @AppStorage("pinnedTimelineNames") private var pinData = Data()
+    @AppStorage("profilePhoto") private var avatarData = Data()
+    @State private var deletion: String?
+    private var pins: [String] {
+        ((try? JSONDecoder().decode([String].self, from: pinData)) ?? []).filter { book.topicNames.contains($0) }
+    }
+    private func setPins(_ names: [String]) { pinData = (try? JSONEncoder().encode(names)) ?? Data() }
+    private func togglePin(_ name: String) {
+        if pins.contains(name) { setPins(pins.filter { $0 != name }) }
+        else if pins.count < 3 { setPins(pins + [name]) }
+        else { book.error = "最多可置顶三条时间线，请先取消一个置顶。" }
+    }
     @State private var keyword=""
     private var colors:DirectoryPalette { DirectoryPalette(dark:scheme == .dark) }
     private var records:[Moment] { book.events.filter{!$0.deleted} }
@@ -45,7 +57,7 @@ struct DirectoryHome:View {
     }
     private var groups:[GroupRow] {
         let all=records,term=keyword.trimmingCharacters(in:.whitespacesAndNewlines)
-        let titles=book.topicNames
+        let titles = pins + book.topicNames.filter { !pins.contains($0) }
         return titles.compactMap { title in
             let named=title.localizedCaseInsensitiveContains(term)
             let items=all.filter { item in
@@ -56,20 +68,26 @@ struct DirectoryHome:View {
         }
     }
     var body:some View {
-        ScrollView {
+        List {
             VStack(alignment:.leading,spacing:0) {
                 HStack {
                     HStack(spacing: 10) {
-                        Image(TopicDesign.icon("生活手记"))
-                            .resizable().frame(width: 40, height: 40)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        Image(systemName: "book.pages.fill")
+                            .font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(LinearGradient(colors: [.indigo, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 9))
                             .accessibilityHidden(true)
-                        Text("锦瑟手记").font(.title.bold())
+                        Text("锦瑟手记").font(.title3.weight(.semibold))
                     }
                     Spacer()
                     Button {  focused=false;settings() } label:{
-                        Text("锦").font(.headline).foregroundStyle(.primary)
-                            .frame(width:36,height:36).modifier(DirectoryGlass())
+                        Group {
+                            if let avatar = UIImage(data: avatarData) {
+                                Image(uiImage: avatar).resizable().scaledToFill()
+                            } else { Image(systemName: "person.crop.circle.fill").font(.title).foregroundStyle(.secondary) }
+                        }
+                            .frame(width:36,height:36).clipShape(Circle())
                             .frame(width:44,height:44)
                     }.accessibilityLabel("个人设置")
                 }.padding(.bottom,22)
@@ -88,10 +106,13 @@ struct DirectoryHome:View {
                         .foregroundStyle(Color.blue).disabled(!book.ready)
                 }.font(.subheadline.weight(.medium)).foregroundStyle(colors.secondary)
                     .padding(.leading,12).padding(.bottom,12)
+            }.padding(.top,12)
+                .listRowInsets(EdgeInsets(top: 0, leading: 19, bottom: 0, trailing: 19))
+                .listRowSeparator(.hidden).listRowBackground(Color.clear)
                 if !book.ready { ProgressView("正在读取手记") }
                 else if groups.isEmpty { ContentUnavailableView("没有匹配的时间线",systemImage:"magnifyingglass") }
                 else {
-                    LazyVStack(spacing:11){
+
                         ForEach(groups){ row in
                             Button {
                                 focused=false;enter(row.title,row.query)
@@ -99,7 +120,10 @@ struct DirectoryHome:View {
                                 HStack(spacing:15){
                                     CoverImage(title: row.title, book: book, thumbnail: true).frame(width:38,height:38).clipShape(RoundedRectangle(cornerRadius:9))
                                     VStack(alignment:.leading,spacing:3){
-                                        Text(row.title).font(.body).lineLimit(1)
+                                        HStack {
+                                            Text(row.title).font(.body).lineLimit(1)
+                                            if pins.contains(row.title) { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.blue).accessibilityLabel("已置顶") }
+                                        }
                                         Text(row.metadata).font(.footnote).foregroundStyle(colors.secondary)
                                     }.frame(maxWidth:.infinity,alignment:.leading)
                                     Text("进入").font(.subheadline.weight(.semibold)).foregroundStyle(Color.blue)
@@ -108,11 +132,27 @@ struct DirectoryHome:View {
                                     .background(colors.card,in:RoundedRectangle(cornerRadius:23,style:.continuous))
                                     .contentShape(RoundedRectangle(cornerRadius:23,style:.continuous))
                             }.buttonStyle(CollectionPress()).accessibilityIdentifier("collection."+row.id)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 19, bottom: 11, trailing: 19))
+                            .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                Button { deletion = row.title } label: { Label("删除", systemImage: "trash") }.tint(.red)
+                            }
+                            .swipeActions(edge: .trailing) {
+                                Button { togglePin(row.title) } label: {
+                                    Label(pins.contains(row.title) ? "取消置顶" : "置顶", systemImage: "pin")
+                                }.tint(.blue)
+                            }
                         }
-                    }
                 }
-            }.padding(.horizontal,19).padding(.top,12).frame(maxWidth:.infinity,alignment:.leading)
-        }.sheet(isPresented: $creating) {
+        }.listStyle(.plain).scrollContentBackground(.hidden)
+        .confirmationDialog("删除「" + (deletion ?? "") + "」？", isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }), titleVisibility: .visible, presenting: deletion) { name in
+            Button("删除时间线", role: .destructive) {
+                book.trashTopic(name)
+                if book.removedTopics.contains(name) { setPins(pins.filter { $0 != name }) }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { _ in Text("时间线和其中的事件将一同隐藏，可在设置的「最近删除」中恢复。") }
+        .sheet(isPresented: $creating) {
             TimelineForm(book: book) { name in
                 creating = false
                 keyword = ""

@@ -126,14 +126,29 @@ func digest(_ url: URL) throws -> String {
         items=sorted
     }
     func save(_ item: Moment) throws { try replace(History.merge(items,[item])) }
-    var events: [Moment] { items.filter { $0.isTimeline != true } }
+    var removedTopics: Set<String> {
+        Set(items.filter { $0.isTimeline == true && $0.deleted }.map(\.topicName))
+    }
+    var events: [Moment] {
+        let removed = removedTopics
+        return items.filter { $0.isTimeline != true && !removed.contains($0.topicName) }
+    }
+    func trashTopic(_ name: String) {
+        var marker = timeline(named: name)?.revised() ?? Moment()
+        marker.isTimeline = true
+        marker.topic = name
+        marker.title = name
+        marker.deleted = true
+        do { try save(marker) } catch { self.error = error.localizedDescription }
+    }
     var topicNames: [String] {
-        Set(items.filter { !$0.deleted }.map(\.topicName)).union(["生活手记"]).sorted()
+        Set(items.filter { !$0.deleted }.map(\.topicName)).union(["生活手记"]).subtracting(removedTopics).sorted()
     }
     func timeline(named name: String) -> Moment? {
         items.first { $0.isTimeline == true && !$0.deleted && $0.topicName == name }
     }
     func saveTimeline(_ name: String, cover: Attachment?, creating: Bool) throws {
+        if removedTopics.contains(name) { throw Problem("同名时间线在最近删除中，请先恢复。") }
         if creating && topicNames.contains(name) { throw Problem("已有同名时间线。") }
         var record = timeline(named: name)?.revised() ?? Moment()
         record.isTimeline = true

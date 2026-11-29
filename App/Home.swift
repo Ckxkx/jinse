@@ -140,14 +140,22 @@ func timelineRows(_ items:[Moment])->[RowIdentity]{
         RowIdentity(id:counts[item.record]?.count==1 ? item.record:item.id,index:offset,item:item)
     }
 }
+private struct NodeCenter: PreferenceKey {
+    static var defaultValue: Anchor<CGPoint>? { nil }
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = nextValue() ?? value
+    }
+}
+
 struct TimelineRow:View {
     let item:Moment
     let first:Bool, firstRow:Bool,lastRow:Bool,nextDay:Bool
     let column:CGFloat,dir:URL
     let open:()->Void,preview:(Attachment)->Void,change:(StateTag)->Void
-    @ScaledMetric(relativeTo:.headline) var axis:CGFloat=12
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .headline) private var baselineToCenter: CGFloat = 6
     var body:some View {
-        HStack(alignment:.top,spacing:0) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             VStack(alignment:.trailing,spacing:6) {
                 Text(verbatim: String(format: "%02d:%02d", Calendar.current.component(.hour, from: item.date), Calendar.current.component(.minute, from: item.date))).lineLimit(1).minimumScaleFactor(0.8).font(.system(.subheadline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Color.blue)
                 if first {
@@ -161,24 +169,39 @@ struct TimelineRow:View {
                     }
                 }
             }.font(.caption).foregroundStyle(.secondary).frame(width:min(column,105),alignment:.trailing)
-            Color.clear.frame(width:22)
+            Circle().fill(Color.blue)
+                .frame(width: 5, height: 5)
+                .anchorPreference(key: NodeCenter.self, value: .center) { $0 }
+                .frame(width: 22)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + baselineToCenter }
             VStack(alignment:.leading,spacing:9) {
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     title.frame(maxWidth: .infinity, alignment: .leading)
                     StatusMenu(selection: Binding(get: { item.status }, set: change))
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + baselineToCenter }
                 }
-                if !item.title.isEmpty && !item.body.isEmpty { Button(action:open){Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineSpacing(3).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
+                if !item.title.isEmpty && !item.body.isEmpty {
+                    Button(action: open) {
+                        Text(item.body)
+                            .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                            .lineSpacing(3).multilineTextAlignment(.leading)
+                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(uiColor: colorScheme == .dark ? .tertiarySystemGroupedBackground : .secondarySystemBackground),
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }.buttonStyle(JournalPress())
+                }
                 if !item.media.isEmpty { Gallery(media:item.media,dir:dir,preview:preview) }
-                if !lastRow { Divider().padding(.top, 6) }
             }.frame(maxWidth:.infinity,alignment:.leading)
         }.padding(.bottom,lastRow ? 0 : (nextDay ? 44:30))
-        .background(alignment:.topLeading){
-            GeometryReader { g in
-                Path { p in
-                    let x=min(column,105)+11
-                    p.move(to:CGPoint(x:x,y:firstRow ? axis:0));p.addLine(to:CGPoint(x:x,y:lastRow ? axis:g.size.height))
-                }.stroke(Color.secondary.opacity(0.38),lineWidth:1.6)
-                Circle().fill(Color.blue).frame(width:5,height:5).position(x:min(column,105)+11,y:axis)
+        .backgroundPreferenceValue(NodeCenter.self) { anchor in
+            GeometryReader { geometry in
+                if let anchor {
+                    let center = geometry[anchor]
+                    Path { path in
+                        path.move(to: CGPoint(x: center.x, y: firstRow ? center.y : 0))
+                        path.addLine(to: CGPoint(x: center.x, y: lastRow ? center.y : geometry.size.height))
+                    }.stroke(Color.secondary.opacity(0.38), lineWidth: 1.6)
+                }
             }
         }
     }

@@ -247,11 +247,24 @@ private struct EventCalendar: View {
                             Button { selected = date } label: {
                                 ZStack {
                                     if active { Circle().fill(Color.primary).frame(width: 31, height: 31) }
-                                    if marked {
-                                        Circle().stroke(Color.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 9.85]))
-                                            .frame(width: 38, height: 38)
-                                    }
                                     Text(String(number)).foregroundStyle(active ? Color(uiColor: .systemBackground) : Color.primary)
+                                }
+                                .frame(width: 36, height: 36)
+                                .overlay(alignment: .topTrailing) {
+                                    if marked {
+                                        Image(systemName: "bookmark.fill")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(Color(red: 0.78, green: 0.38, blue: 0.28))
+                                            .background {
+                                                Image(systemName: "bookmark.fill")
+                                                    .font(.system(size: 15, weight: .black))
+                                                    .foregroundStyle(Color(white: 0.97))
+                                            }
+                                            .rotationEffect(.degrees(12))
+                                            .shadow(color: .black.opacity(0.15), radius: 0.8, y: 0.7)
+                                            .offset(x: 2, y: -1)
+                                            .accessibilityHidden(true)
+                                    }
                                 }.frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .accessibilityLabel(Text(date, format: .dateTime.month().day()))

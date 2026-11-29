@@ -135,3 +135,18 @@ input,textarea,select{background:var(--tile);color:var(--ink)}
 .topic-banner:after{content:"";z-index:-1;background:linear-gradient(transparent,#000b)}
 .topic-brand{position:absolute;left:18px;bottom:15px}.topic-brand img{width:50px;height:50px;border-radius:12px}.topic-brand h2{margin:3px 0 0;font-size:24px}.cover-picker{position:absolute;bottom:18px;right:14px;border-radius:20px;padding:6px 13px;color:white;background:#0009;font-size:13px;overflow:hidden}.cover-picker input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .event-state{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--tile);color:var(--ink);font:500 11px/1.6 system-ui}
+
+body .directory-search{position:static;transform:none;width:100%;margin:0 0 20px}
+.directory-header{margin-bottom:14px}
+#voiceFeedback{bottom:80px}
+nav.bottom-tabs{position:fixed;inset:auto auto calc(8px + env(safe-area-inset-bottom)) 50%;transform:translateX(-50%);width:min(360px,calc(100% - 32px));display:flex;align-items:stretch;gap:3px;padding:4px;margin:0;border-radius:40px;z-index:5;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.bottom-tabs a{flex:1;display:grid;place-items:center;align-content:center;gap:1px;min-height:44px;border-radius:28px;color:var(--muted);font:500 12px system-ui;text-decoration:none}
+.bottom-tabs a span{font:20px/20px system-ui;height:20px}
+.bottom-tabs a[aria-current=page]{color:var(--ink);background:var(--pill)}
+.bottom-tabs .calendar-symbol{width:15px;height:15px;border:1.5px solid;border-radius:3px;margin:2px 0 3px;background:linear-gradient(to bottom,transparent 25%,currentColor 25% 34%,transparent 34%)}
+.actions #add{bottom:calc(78px + env(safe-area-inset-bottom))}
+body.calendar-page .topic-banner,body.calendar-page .mast h1,body.calendar-page #find,body.calendar-page #query{display:none}
+body.calendar-page main{padding-top:8px}
+body.calendar-page .mast{margin:0}
+body.calendar-page .tools{padding-top:8px}
+body.calendar-page #grid{margin-top:12px}

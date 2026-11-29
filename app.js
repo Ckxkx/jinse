@@ -43,7 +43,7 @@ let topic=localStorage.getItem('jinse-topic')||'生活手记'
 const topicOf=e=>e.topic?.trim()||'生活手记'
 const mark=t=>'./mark-'+({'独立开发日志':'build','海岸散步':'coast'}[t]||'life')+'.png'
 const statusOf=entry=>entry.status || '未完成'
-let entries=[],month='2026-10',tag='全部',day='',calendar=false,current=null,photos=[]
+let entries=[],month='2026-10',day='',calendar=false,current=null,photos=[]
 try{month=localStorage.getItem('jinse-month')||month}catch{}
 const urls=new Map()
 function picture(photo){
@@ -58,14 +58,15 @@ async function refresh(){
   for(const [blob,url] of urls){URL.revokeObjectURL(url);urls.delete(blob)}
   render()
 }
-function reset(){tag='全部';day='';$('query').value=''}
+function reset(){day='';$('query').value=''}
 function render(){
   const route=location.hash.slice(1)
   const home=!['timeline','calendar'].includes(route)
   calendar=route==='calendar'
+  document.body.classList.toggle('calendar-page',calendar)
   $('landing').hidden=!home
   $('journal').hidden=home
-  for(const link of document.querySelectorAll('.site-nav a')){
+  for(const link of document.querySelectorAll('.bottom-tabs a')){
     if(link.hash===(home?'#home':location.hash))link.setAttribute('aria-current','page')
     else link.removeAttribute('aria-current')
   }
@@ -79,7 +80,6 @@ function render(){
   $('total').textContent=monthly.length+' 篇'
   $('heading').textContent=calendar?'手记日历':'事件'
   $('calendar').classList.toggle('on',calendar);$('timeline').classList.toggle('on',!calendar)
-  $('tags').replaceChildren(...['全部','旅行','日常'].map(t=>{const b=button(t,()=>{tag=t;render()},t===tag?'on':'');b.setAttribute('aria-pressed',String(t===tag));return b}))
   const grid=$('grid');grid.hidden=!calendar;grid.replaceChildren()
   if(calendar){
     const [y,m]=month.split('-').map(Number)
@@ -91,9 +91,9 @@ function render(){
       b.classList.toggle('marked',monthly.some(e=>e.date===date));b.classList.toggle('on',day===date);grid.append(b)
     }
   }
-  const q=$('query').value.trim().toLocaleLowerCase()
+  const q=calendar?'':$('query').value.trim().toLocaleLowerCase()
   const source=q && !calendar ? entries:monthly
-  const filtered=source.filter(e=>topicOf(e)===topic&&(tag==='全部'||e.tag===tag)&&(!day||e.date===day)&&[e.title,e.body,e.place].some(s=>s.toLocaleLowerCase().includes(q)))
+  const filtered=source.filter(e=>topicOf(e)===topic&&(!day||e.date===day)&&[e.title,e.body,e.place].some(s=>s.toLocaleLowerCase().includes(q)))
   const rows=$('rows');rows.replaceChildren()
   let previous=''
   for(const e of filtered){

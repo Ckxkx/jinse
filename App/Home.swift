@@ -152,7 +152,6 @@ struct TimelineRow:View {
     let first:Bool, firstRow:Bool,lastRow:Bool,nextDay:Bool
     let column:CGFloat,dir:URL
     let open:()->Void,preview:(Attachment)->Void,change:(StateTag)->Void
-    @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .headline) private var baselineToCenter: CGFloat = 6
     var body:some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -174,7 +173,7 @@ struct TimelineRow:View {
                 .anchorPreference(key: NodeCenter.self, value: .center) { $0 }
                 .frame(width: 22)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + baselineToCenter }
-            VStack(alignment:.leading,spacing:9) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     title.frame(maxWidth: .infinity, alignment: .leading)
                     StatusMenu(selection: Binding(get: { item.status }, set: change))
@@ -185,9 +184,7 @@ struct TimelineRow:View {
                         Text(item.body)
                             .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
                             .lineSpacing(3).multilineTextAlignment(.leading)
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color(uiColor: colorScheme == .dark ? .tertiarySystemGroupedBackground : .secondarySystemBackground),
-                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }.buttonStyle(JournalPress())
                 }
                 if !item.media.isEmpty { Gallery(media:item.media,dir:dir,preview:preview) }
@@ -339,17 +336,9 @@ private struct EventCalendar: View {
 struct StatusRing: View {
     let status: StateTag
 
-    private var colors: [Color] {
-        switch status {
-        case .open: return [.indigo, .cyan, .indigo]
-        case .paused: return [.orange, .pink, .orange]
-        case .done: return [.teal, .green, .teal]
-        }
-    }
-
     var body: some View {
         Circle()
-            .strokeBorder(AngularGradient(colors: colors, center: .center), lineWidth: 2.5)
+            .strokeBorder(Color.primary, lineWidth: 2.5)
             .overlay {
                 if status != .open {
                     Image(systemName: status == .done ? "checkmark" : "pause.fill")

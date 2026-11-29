@@ -42,7 +42,7 @@ enum Vault {
     }
 }
 struct Envelope:Codable {let version:Int;let salt:Data;let identity:UUID;let sealed:Data}
-struct Parts:Codable {let ids:[UUID]}
+struct Parts:Codable {let ids:[UUID]; var includes: [UUID]? = nil}
 final class NoRedirect:NSObject,URLSessionTaskDelegate,@unchecked Sendable {
     func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
 }
@@ -67,7 +67,7 @@ struct DAV {
             switch h.statusCode {
             case 401:throw Problem("登录失败，请检查 WebDAV 账号与服务器密码。")
             case 403:throw Problem("目录权限不足，请为该账号开启读写。")
-            case 409,412:throw Problem("远端版本或目录已变化，请重新同步。")
+            case 409,412:throw Problem("WebDAV 在 "+method+" "+(name.isEmpty ? "同步目录" : name)+" 时返回 HTTP "+String(h.statusCode)+"。请检查远端目录是否存在及账号写入权限。")
             default:throw Problem("WebDAV 返回 HTTP "+String(h.statusCode)+"，请检查目录及网络后重试。")
             }
         }
@@ -99,55 +99,37 @@ struct DAV {
         return (low, data)
     }
 
-    private func moveNew(_ source: String, to destination: String) async throws -> HTTPURLResponse {
-        let url = root.appendingPathComponent(destination).absoluteString
-        let (_, response) = try await call("MOVE", source, headers: ["Destination": url, "Overwrite": "F"], allowed: [412])
-        return response
-    }
-
-    private func verifyMoveNew() async throws {
-        let source = UUID().uuidString, target = UUID().uuidString
-        let original = Data([1])
-        do {
-            _ = try await call("PUT", source, data: Data([2]))
-            _ = try await call("PUT", target, data: original)
-            let response = try await moveNew(source, to: target)
-            let (stored, _) = try await call("GET", target)
-            guard response.statusCode == 412, stored == original else {
-                throw Problem("服务器同时忽略条件写入和禁止覆盖的移动操作，无法安全发布同步版本。")
-            }
-        } catch {
-            _ = try? await call("DELETE", source, allowed: [404])
-            _ = try? await call("DELETE", target, allowed: [404])
-            throw error
-        }
-        _ = try await call("DELETE", source)
-        _ = try await call("DELETE", target)
-    }
-
-    func exchange(items:[Moment],media:URL,progress:@escaping @Sendable(String)->Void) async throws -> ImportBatch {
-        try await exchange(items: items, media: media, progress: progress, canRetry: true)
-    }
-
-    private func exchange(items: [Moment], media: URL, progress: @escaping @Sendable (String) -> Void, canRetry: Bool) async throws -> ImportBatch {
+    func exchange(items: [Moment], media: URL, progress: @escaping @Sendable (String) -> Void) async throws -> ImportBatch {
         try await prepare()
         let tmp=try tempFolder();defer{try? files.removeItem(at:tmp)}
         let archive=tmp.appending(path:"data")
         let (raw,response)=try await call("GET",Self.head,allowed:[404])
-        let etag = response.value(forHTTPHeaderField: "ETag")
-        let strong = etag.flatMap { $0.hasPrefix("\"") && $0.hasSuffix("\"") ? $0 : nil }
-        // Servers without strong validators publish immutable numbered manifests.
-        // Locate the last occupied slot without listing a directory of encrypted chunks.
         let latest = try await latestGeneration()
-        var merged = items
-        var latestIDs: Set<UUID> = []
+        let listing = try await call("PROPFIND", headers: ["Depth": "1"])
+        let names = try ManifestListing.names(in: listing.0)
+        var manifests = [response.statusCode == 404 ? nil : raw, latest?.data].compactMap { $0 }
+        for name in names {
+            let (bytes, _) = try await call("GET", name)
+            manifests.append(bytes)
+        }
+        var remoteRecords: [Moment] = []
         var salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
-        for manifest in [response.statusCode == 404 ? nil : raw, latest?.data].compactMap({ $0 }) {
+        var snapshots: [(UUID, Parts, SymmetricKey)] = []
+        var included: Set<UUID> = []
+        var keys: [Data: SymmetricKey] = [:]
+        for manifest in manifests {
             let env = try JSONDecoder().decode(Envelope.self, from: manifest)
             guard env.version == 1 else { throw Problem("远端格式不支持。") }
             salt = env.salt
-            let key = try Vault.key(login.phrase, salt: salt)
+            let key = try keys[salt] ?? Vault.key(login.phrase, salt: salt)
+            keys[salt] = key
             let parts = try JSONDecoder().decode(Parts.self, from: Vault.open(env.sealed, key: key, name: env.identity.uuidString))
+            snapshots.append((env.identity, parts, key))
+            included.formUnion(parts.includes ?? [])
+        }
+        let tips = snapshots.filter { !included.contains($0.0) }
+        guard snapshots.isEmpty || !tips.isEmpty else { throw Problem("远端版本关系无效。") }
+        for (_, parts, key) in tips {
             try Data().write(to: archive)
             let output = try FileHandle(forWritingTo: archive)
             do {
@@ -160,61 +142,62 @@ struct DAV {
             } catch { try? output.close(); throw error }
             let remote = try Archive.read(archive)
             defer { try? files.removeItem(at: remote.folder) }
-            merged = try History.merge(merged, remote.items)
+            remoteRecords = try History.merge(remoteRecords, remote.items)
             try remote.install(in: media)
-            latestIDs = Set(remote.items.map(\.id))
         }
-        if (latest != nil || response.statusCode != 404), Set(merged.map(\.id)) == latestIDs {
+        let merged = try History.merge(items, remoteRecords)
+        try Archive.write(merged, media: media, to: archive)
+        if !manifests.isEmpty && Set(merged.map(\.id)) == Set(remoteRecords.map(\.id)) {
             return try Archive.read(archive)
         }
         let master = try Vault.key(login.phrase, salt: salt)
-        let append = latest != nil || (response.statusCode != 404 && strong == nil)
-        var destination = append ? Self.generation((latest?.index ?? 0) + 1) : Self.head
-        let updating = !append && response.statusCode != 404
-        var condition = ["If-None-Match": "*"]
-        if updating, let strong { condition = ["If-Match": strong] }
-        let probe = UUID().uuidString
-        _ = try await call("PUT", probe, data: Data(), headers: ["If-None-Match": "*"])
-        let probeHeader = updating ? ["If-Match": "\"nonexistent-epoch\""] : ["If-None-Match": "*"]
-        let (_, probeResponse) = try await call("PUT", probe, data: Data(), headers: probeHeader, allowed: [412])
-        _ = try await call("DELETE", probe)
-        let useMove = probeResponse.statusCode != 412
-        if useMove {
-            try await verifyMoveNew()
-            if response.statusCode != 404 || latest != nil {
-                destination = Self.generation((latest?.index ?? 0) + 1)
-            }
-        }
-        try Archive.write(merged,media:media,to:archive)
         let total=try files.attributesOfItem(atPath:archive.path)[.size] as? NSNumber
         let input=try FileHandle(forReadingFrom:archive);defer{try? input.close()}
         var ids:[UUID]=[],sent=0
         while let data=try input.read(upToCount:4*1024*1024),!data.isEmpty{
             let id=UUID();let sealed=try Vault.seal(data,key:master,name:id.uuidString)
-            _=try await call("PUT",id.uuidString,data:sealed,headers:["If-None-Match":"*"])
+            _=try await call("PUT",id.uuidString,data:sealed)
             ids.append(id);sent+=data.count;progress("上传 "+String(sent*100/max(1,total?.intValue ?? sent))+"%")
         }
-        let id=UUID(),sealed=try Vault.seal(JSONEncoder().encode(Parts(ids:ids)),key:master,name:id.uuidString)
+        let id=UUID(),sealed=try Vault.seal(JSONEncoder().encode(Parts(ids:ids, includes:tips.map { $0.0 })),key:master,name:id.uuidString)
         let env=Envelope(version:1,salt:salt,identity:id,sealed:sealed)
         let manifest = try JSONEncoder().encode(env)
-        let publication: HTTPURLResponse
-        if useMove {
-            let staging = UUID().uuidString
-            _ = try await call("PUT", staging, data: manifest)
-            do {
-                publication = try await moveNew(staging, to: destination)
-            } catch {
-                _ = try? await call("DELETE", staging, allowed: [404])
-                throw error
-            }
-            if publication.statusCode == 412 { _ = try? await call("DELETE", staging, allowed: [404]) }
-        } else {
-            (_, publication) = try await call("PUT", destination, data: manifest, headers: condition, allowed: [412])
-        }
-        if publication.statusCode == 412 {
-            guard canRetry else { throw Problem("其他设备正在同步，请稍后重试。") }
-            return try await exchange(items: items, media: media, progress: progress, canRetry: false)
-        }
+        let name = "jinse-snapshot-" + id.uuidString
+        _ = try await call("PUT", name, data: manifest)
+        let (published, _) = try await call("GET", name)
+        guard published == manifest else { throw Problem("远端清单回读不一致，请稍后重试。") }
         return try Archive.read(archive)
+    }
+}
+
+private final class ManifestListing: NSObject, XMLParserDelegate {
+    private var href: String?
+    private var names: Set<String> = []
+    private var multistatus = false
+
+    static func names(in data: Data) throws -> [String] {
+        let reader = ManifestListing()
+        let parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true
+        parser.delegate = reader
+        guard parser.parse(), reader.multistatus else { throw Problem("服务器未返回有效的 WebDAV 目录列表。") }
+        return reader.names.sorted()
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        guard namespaceURI == "DAV:" else { return }
+        if elementName == "multistatus" { multistatus = true }
+        if elementName == "href" { href = "" }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) { href?.append(string) }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        guard elementName == "href", let text = href else { return }
+        href = nil
+        let prefix = "jinse-snapshot-"
+        guard let name = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/").last,
+              name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else { return }
+        names.insert(String(name))
     }
 }

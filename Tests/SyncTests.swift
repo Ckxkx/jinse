@@ -17,14 +17,17 @@ private final class FixtureDAV:URLProtocol,@unchecked Sendable {
         let name=request.url!.lastPathComponent
         var status=200,data=Data(),headers:[String:String]=[:]
         switch request.httpMethod{
-        case "PROPFIND":status=207
+        case "PROPFIND":
+            status = 207
+            let entries = Self.objects.keys.map { "<d:response><d:href>/Jinse/" + $0 + "</d:href></d:response>" }.joined()
+            data = Data(("<d:multistatus xmlns:d=\"DAV:\">" + entries + "</d:multistatus>").utf8)
         case "GET":
             if let (bytes,etag)=Self.objects[name]{data=bytes;if !Self.omitETag { headers["ETag"]=etag }}else{status=404}
         case "PUT":
             let current=Self.objects[name]?.1
             if !Self.ignorePUTConditions, let match=request.value(forHTTPHeaderField:"If-Match"),match != current{status=412}
             else if !Self.ignorePUTConditions, request.value(forHTTPHeaderField:"If-None-Match")=="*",current != nil{status=412}
-            else if Self.interrupt && name==DAV.head {
+            else if Self.interrupt && name.hasPrefix("jinse-snapshot-") {
                 client?.urlProtocol(self,didFailWithError:URLError(.networkConnectionLost));return
             }else{
                 var bytes=request.httpBody ?? Data()
@@ -34,6 +37,7 @@ private final class FixtureDAV:URLProtocol,@unchecked Sendable {
                 }
                 let tag="\""+UUID().uuidString+"\"";Self.objects[name]=(bytes,tag);headers["ETag"]=tag;status=201
             }
+        case "MOVE" where Self.ignorePUTConditions: status=409
         case "MOVE":
             if let header = request.value(forHTTPHeaderField: "Destination"),
                let target = URL(string: header)?.lastPathComponent, let object = Self.objects[name] {
@@ -49,7 +53,7 @@ private final class FixtureDAV:URLProtocol,@unchecked Sendable {
     override func stopLoading(){}
 }
 final class SyncTests:XCTestCase {
-    func testMissingETagPublishesAndReadsImmutableGenerations() async throws {
+    func testMissingETagPublishesAndReadsUniqueSnapshots() async throws {
         FixtureDAV.objects = [:]
         FixtureDAV.omitETag = true
         defer { FixtureDAV.omitETag = false; FixtureDAV.objects = [:] }
@@ -68,11 +72,11 @@ final class SyncTests:XCTestCase {
             let batch = try await dav.exchange(items: [item], media: dir) { _ in }
             try files.removeItem(at: batch.folder)
         }
-        XCTAssertNotNil(FixtureDAV.objects[DAV.head + "-v2"])
+        XCTAssertEqual(FixtureDAV.objects.keys.filter { $0.hasPrefix("jinse-snapshot-") }.count, 3)
         let result = try await dav.exchange(items: [], media: dir) { _ in }
         defer { try? files.removeItem(at: result.folder) }
         XCTAssertEqual(Set(result.items.map(\.id)), Set([first.id, second.id, third.id]))
-        XCTAssertNil(FixtureDAV.objects[DAV.head + "-v3"])
+        XCTAssertEqual(FixtureDAV.objects.keys.filter { $0.hasPrefix("jinse-snapshot-") }.count, 3)
     }
     func testConcurrentNoETagIgnoringConditionalPUT() async throws {
         FixtureDAV.objects = [:]
@@ -119,14 +123,14 @@ final class SyncTests:XCTestCase {
         try two.install(in:b);XCTAssertEqual(two.items,[start]);XCTAssertEqual(try digest(b.appending(path:file)),String(file.prefix(64)))
         var left=start.revised(),right=start.revised();left.body="在第一台继续写";right.deleted=true
         let upload=try await dav.exchange(items:[left],media:a){_ in};defer{try? files.removeItem(at:upload.folder)}
-        let before=FixtureDAV.objects[DAV.head]!.0
+        let before = FixtureDAV.objects.filter { $0.key.hasPrefix("jinse-snapshot-") }.mapValues { $0.0 }
         config.phrase="错误口令"
         do{_=try await DAV(config,transport:session).exchange(items:[right],media:b){_ in};XCTFail("应拒绝错误口令")}catch{}
-        XCTAssertEqual(FixtureDAV.objects[DAV.head]?.0,before)
+        XCTAssertEqual(FixtureDAV.objects.filter { $0.key.hasPrefix("jinse-snapshot-") }.mapValues { $0.0 },before)
         FixtureDAV.interrupt=true
         do{_=try await dav.exchange(items:[right],media:b){_ in};XCTFail("应保留旧清单")}catch{}
         FixtureDAV.interrupt=false
-        XCTAssertEqual(FixtureDAV.objects[DAV.head]?.0,before)
+        XCTAssertEqual(FixtureDAV.objects.filter { $0.key.hasPrefix("jinse-snapshot-") }.mapValues { $0.0 },before)
         let retry=try await dav.exchange(items:[right],media:b){_ in};defer{try? files.removeItem(at:retry.folder)}
         XCTAssertEqual(Set(retry.items.map(\.id)),[left.id,right.id])
         let again=try await dav.exchange(items:[left],media:a){_ in};defer{try? files.removeItem(at:again.folder)}

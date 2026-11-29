@@ -7,6 +7,7 @@ import Foundation
 private final class FixtureDAV:URLProtocol,@unchecked Sendable {
     static let lock=NSLock()
     static var objects:[String:(Data,String)]=[:]
+    static var ignorePUTConditions=false
     static var omitETag=false
     static var interrupt=false
     override class func canInit(with request:URLRequest)->Bool{request.url?.host=="journal-fixture.invalid"}
@@ -21,8 +22,8 @@ private final class FixtureDAV:URLProtocol,@unchecked Sendable {
             if let (bytes,etag)=Self.objects[name]{data=bytes;if !Self.omitETag { headers["ETag"]=etag }}else{status=404}
         case "PUT":
             let current=Self.objects[name]?.1
-            if let match=request.value(forHTTPHeaderField:"If-Match"),match != current{status=412}
-            else if request.value(forHTTPHeaderField:"If-None-Match")=="*",current != nil{status=412}
+            if !Self.ignorePUTConditions, let match=request.value(forHTTPHeaderField:"If-Match"),match != current{status=412}
+            else if !Self.ignorePUTConditions, request.value(forHTTPHeaderField:"If-None-Match")=="*",current != nil{status=412}
             else if Self.interrupt && name==DAV.head {
                 client?.urlProtocol(self,didFailWithError:URLError(.networkConnectionLost));return
             }else{
@@ -33,6 +34,12 @@ private final class FixtureDAV:URLProtocol,@unchecked Sendable {
                 }
                 let tag="\""+UUID().uuidString+"\"";Self.objects[name]=(bytes,tag);headers["ETag"]=tag;status=201
             }
+        case "MOVE":
+            if let header = request.value(forHTTPHeaderField: "Destination"),
+               let target = URL(string: header)?.lastPathComponent, let object = Self.objects[name] {
+                if Self.objects[target] != nil && request.value(forHTTPHeaderField: "Overwrite") == "F" { status = 412 }
+                else { Self.objects[target] = object; Self.objects[name] = nil; status = 201 }
+            } else { status = 404 }
         case "DELETE":Self.objects[name]=nil;status=204
         default:status=405
         }
@@ -66,6 +73,36 @@ final class SyncTests:XCTestCase {
         defer { try? files.removeItem(at: result.folder) }
         XCTAssertEqual(Set(result.items.map(\.id)), Set([first.id, second.id, third.id]))
         XCTAssertNil(FixtureDAV.objects[DAV.head + "-v3"])
+    }
+    func testConcurrentNoETagIgnoringConditionalPUT() async throws {
+        FixtureDAV.objects = [:]
+        FixtureDAV.ignorePUTConditions = true
+        FixtureDAV.omitETag = true
+        defer {
+            FixtureDAV.objects = [:]
+            FixtureDAV.ignorePUTConditions = false
+            FixtureDAV.omitETag = false
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureDAV.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        var login = Login()
+        login.server = "https://journal-fixture.invalid"
+        login.phrase = "测试口令"
+        let dav = try DAV(login, transport: session)
+        let dir = try tempFolder()
+        defer { try? files.removeItem(at: dir) }
+        let seed = Moment(), a = Moment(), b = Moment()
+        let first = try await dav.exchange(items: [seed], media: dir) { _ in }
+        try files.removeItem(at: first.folder)
+        async let fromA = dav.exchange(items: [a], media: dir) { _ in }
+        async let fromB = dav.exchange(items: [b], media: dir) { _ in }
+        let batches = try await [fromA, fromB]
+        for batch in batches { try files.removeItem(at: batch.folder) }
+        let restored = try await dav.exchange(items: [], media: dir) { _ in }
+        defer { try? files.removeItem(at: restored.folder) }
+        XCTAssertEqual(Set(restored.items.map(\.id)), Set([seed.id, a.id, b.id]))
     }
     func testTwoLibrariesConflictWrongKeyAndInterruptedPublication()async throws{
         let configuration=URLSessionConfiguration.ephemeral;configuration.protocolClasses=[FixtureDAV.self]

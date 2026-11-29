@@ -99,6 +99,32 @@ struct DAV {
         return (low, data)
     }
 
+    private func moveNew(_ source: String, to destination: String) async throws -> HTTPURLResponse {
+        let url = root.appendingPathComponent(destination).absoluteString
+        let (_, response) = try await call("MOVE", source, headers: ["Destination": url, "Overwrite": "F"], allowed: [412])
+        return response
+    }
+
+    private func verifyMoveNew() async throws {
+        let source = UUID().uuidString, target = UUID().uuidString
+        let original = Data([1])
+        do {
+            _ = try await call("PUT", source, data: Data([2]))
+            _ = try await call("PUT", target, data: original)
+            let response = try await moveNew(source, to: target)
+            let (stored, _) = try await call("GET", target)
+            guard response.statusCode == 412, stored == original else {
+                throw Problem("服务器同时忽略条件写入和禁止覆盖的移动操作，无法安全发布同步版本。")
+            }
+        } catch {
+            _ = try? await call("DELETE", source, allowed: [404])
+            _ = try? await call("DELETE", target, allowed: [404])
+            throw error
+        }
+        _ = try await call("DELETE", source)
+        _ = try await call("DELETE", target)
+    }
+
     func exchange(items:[Moment],media:URL,progress:@escaping @Sendable(String)->Void) async throws -> ImportBatch {
         try await exchange(items: items, media: media, progress: progress, canRetry: true)
     }
@@ -143,7 +169,7 @@ struct DAV {
         }
         let master = try Vault.key(login.phrase, salt: salt)
         let append = latest != nil || (response.statusCode != 404 && strong == nil)
-        let destination = append ? Self.generation((latest?.index ?? 0) + 1) : Self.head
+        var destination = append ? Self.generation((latest?.index ?? 0) + 1) : Self.head
         let updating = !append && response.statusCode != 404
         var condition = ["If-None-Match": "*"]
         if updating, let strong { condition = ["If-Match": strong] }
@@ -152,7 +178,13 @@ struct DAV {
         let probeHeader = updating ? ["If-Match": "\"nonexistent-epoch\""] : ["If-None-Match": "*"]
         let (_, probeResponse) = try await call("PUT", probe, data: Data(), headers: probeHeader, allowed: [412])
         _ = try await call("DELETE", probe)
-        guard probeResponse.statusCode == 412 else { throw Problem("服务器未执行条件写入，已停止同步以保留远端记录。") }
+        let useMove = probeResponse.statusCode != 412
+        if useMove {
+            try await verifyMoveNew()
+            if response.statusCode != 404 || latest != nil {
+                destination = Self.generation((latest?.index ?? 0) + 1)
+            }
+        }
         try Archive.write(merged,media:media,to:archive)
         let total=try files.attributesOfItem(atPath:archive.path)[.size] as? NSNumber
         let input=try FileHandle(forReadingFrom:archive);defer{try? input.close()}
@@ -164,7 +196,21 @@ struct DAV {
         }
         let id=UUID(),sealed=try Vault.seal(JSONEncoder().encode(Parts(ids:ids)),key:master,name:id.uuidString)
         let env=Envelope(version:1,salt:salt,identity:id,sealed:sealed)
-        let (_, publication) = try await call("PUT", destination, data: JSONEncoder().encode(env), headers: condition, allowed: [412])
+        let manifest = try JSONEncoder().encode(env)
+        let publication: HTTPURLResponse
+        if useMove {
+            let staging = UUID().uuidString
+            _ = try await call("PUT", staging, data: manifest)
+            do {
+                publication = try await moveNew(staging, to: destination)
+            } catch {
+                _ = try? await call("DELETE", staging, allowed: [404])
+                throw error
+            }
+            if publication.statusCode == 412 { _ = try? await call("DELETE", staging, allowed: [404]) }
+        } else {
+            (_, publication) = try await call("PUT", destination, data: manifest, headers: condition, allowed: [412])
+        }
         if publication.statusCode == 412 {
             guard canRetry else { throw Problem("其他设备正在同步，请稍后重试。") }
             return try await exchange(items: items, media: media, progress: progress, canRetry: false)

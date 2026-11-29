@@ -22,15 +22,21 @@ struct Composer:View {
     var body:some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("所属时间线",text:Binding(get:{draft.topic ?? "生活手记"},set:{draft.topic=$0}))
-                    TextField("小标题",text:$draft.title,axis:.vertical)
+                Section("记录内容") {
+                    TextField("小标题",text:$draft.title,axis:.vertical).font(.title3.weight(.semibold))
                     TextField("写下当时的事…",text:$draft.body,axis:.vertical).lineLimit(4...18)
+                }
+                Section("归档与时间") {
+                    LabeledContent("时间线") {
+                        TextField("所属时间线", text: Binding(get: { draft.topic ?? "生活手记" }, set: { draft.topic = $0 }))
+                            .multilineTextAlignment(.trailing)
+                    }
+                    DatePicker("日期", selection: $draft.date, displayedComponents: .date)
+                    DatePicker("时刻", selection: $draft.date, displayedComponents: .hourAndMinute)
                 }
                 Section("状态"){
                     ForEach(StateTag.allCases,id:\.self){s in Button {draft.status=s} label:{HStack{Label(s.rawValue,systemImage:s.icon);Spacer();if draft.status==s{Image(systemName:"checkmark")}}}.accessibilityAddTraits(draft.status==s ? .isSelected:[]) }
                 }
-                Section {DatePicker("记录时间",selection:$draft.date,displayedComponents:[.date,.hourAndMinute])}
                 Section("图片与视频") {
                     ForEach(Array(draft.media.enumerated()),id:\.element.id){i,a in
                         HStack{
@@ -45,7 +51,7 @@ struct Composer:View {
                 }
                 if busy {ProgressView("正在处理附件…")}
                 if !message.isEmpty {Text(message).foregroundStyle(.red)}
-            }.disabled(busy).navigationTitle(initial==nil ? "写记录":"编辑记录").navigationBarTitleDisplayMode(.inline)
+            }.scrollContentBackground(.hidden).background(paper).tint(accent).disabled(busy).navigationTitle(initial==nil ? "写记录":"编辑记录").navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction){Button("取消"){if draft != fresh {discard=true}else{dismiss()}}.disabled(busy)}
                 ToolbarItem(placement:.confirmationAction){Button("保存"){save()}.disabled(busy || (draft.title+draft.body).trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}
@@ -102,7 +108,16 @@ struct Detail:View {
                 Gallery(media:current.media,dir:book.media){preview=$0}
                 Button("删除记录",role:.destructive){deleting=true}
             }.padding().frame(maxWidth:.infinity,alignment:.leading)}.background(paper)
-            .toolbar{ToolbarItem(placement:.cancellationAction){Button("返回"){dismiss()}};ToolbarItem(placement:.primaryAction){Button("编辑"){editing=true}}}
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button { dismiss() } label: {
+                    Label("返回", systemImage: "chevron.backward")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent).tint(accent)
+                .padding(.horizontal).padding(.vertical, 8)
+                .background(.regularMaterial)
+            }
+            .toolbar { ToolbarItem(placement: .primaryAction) { Button("编辑") { editing = true } } }
             .sheet(isPresented:$editing){Composer(initial:current,book:book)}
             .sheet(item:$preview){Viewer(asset:$0,dir:book.media)}
             .confirmationDialog("移入最近删除？",isPresented:$deleting,titleVisibility:.visible){Button("删除，可在设置中恢复",role:.destructive){book.change(current){$0.deleted=true};dismiss()}}

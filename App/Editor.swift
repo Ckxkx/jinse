@@ -29,7 +29,7 @@ struct Composer:View {
                 Section("事件信息") {
                     DatePicker("日期", selection: $draft.date, displayedComponents: .date)
                     DatePicker("时刻", selection: $draft.date, displayedComponents: .hourAndMinute)
-                    StatusRail(selection: $draft.status)
+                    LabeledContent("事件状态") { StatusMenu(selection: $draft.status) }
                     if initial != nil {
                         Picker("所属时间线", selection: Binding(get: { draft.topicName }, set: { draft.topic = $0 })) {
                             ForEach(book.topicNames, id: \.self) { Text($0).tag($0) }
@@ -100,7 +100,7 @@ struct Detail:View {
         NavigationStack{
             ScrollView{VStack(alignment:.leading,spacing:18){
                 if !current.title.isEmpty { Text(current.title).font(.title2.bold()) }
-                StatusRail(selection: Binding(get: { current.status }, set: { status in
+                StatusMenu(selection: Binding(get: { current.status }, set: { status in
                     book.change(current) { $0.status = status }
                 }))
                 Text(current.date.formatted(date:.long,time:.shortened)).font(.subheadline).foregroundStyle(.secondary)

@@ -163,10 +163,12 @@ struct TimelineRow:View {
             }.font(.caption).foregroundStyle(.secondary).frame(width:min(column,105),alignment:.trailing)
             Color.clear.frame(width:22)
             VStack(alignment:.leading,spacing:9) {
-                title.frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) {
+                    title.frame(maxWidth: .infinity, alignment: .leading)
+                    StatusMenu(selection: Binding(get: { item.status }, set: change))
+                }
                 if !item.title.isEmpty && !item.body.isEmpty { Button(action:open){Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineSpacing(3).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
                 if !item.media.isEmpty { Gallery(media:item.media,dir:dir,preview:preview) }
-                StatusRail(selection: Binding(get: { item.status }, set: change))
                 if !lastRow { Divider().padding(.top, 6) }
             }.frame(maxWidth:.infinity,alignment:.leading)
         }.padding(.bottom,lastRow ? 0 : (nextDay ? 44:30))
@@ -307,7 +309,7 @@ private struct EventCalendar: View {
                                     Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading)
-                            Image(systemName: item.status.icon).foregroundStyle(.secondary)
+                            StatusRing(status: item.status)
                         }.multilineTextAlignment(.leading).padding(12)
                             .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
                     }
@@ -317,60 +319,49 @@ private struct EventCalendar: View {
     }
 }
 
-struct StatusRail: View {
-    @Binding var selection: StateTag
-    @Environment(\.colorScheme) private var scheme
-    @Namespace private var railAnimation
-    @State private var hover: StateTag?
-    private let states: [StateTag] = [.open, .paused, .done]
+struct StatusRing: View {
+    let status: StateTag
+
+    private var colors: [Color] {
+        switch status {
+        case .open: return [.indigo, .cyan, .indigo]
+        case .paused: return [.orange, .pink, .orange]
+        case .done: return [.teal, .green, .teal]
+        }
+    }
+
     var body: some View {
-        let active = hover ?? selection
-        let highlight = LinearGradient(colors: [
-            Color(red: 0.28, green: 0.23, blue: 0.70),
-            Color(red: 0.48, green: 0.20, blue: 0.68),
-            Color(red: 0.62, green: 0.18, blue: 0.56)
-        ], startPoint: .leading, endPoint: .trailing)
-        HStack(spacing: 0) {
-            ForEach(states, id: \.self) { state in
-                Button {
-                    if selection != state { selection = state }
-                } label: {
-                    Text(state.rawValue).font(.caption.weight(.semibold))
-                        .foregroundStyle(state == active ? Color.white : Color.primary)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background {
-                            if state == active { Capsule().fill(highlight).matchedGeometryEffect(id: "selection", in: railAnimation) }
-                        }
-                }.buttonStyle(.plain).accessibilityAddTraits(state == selection ? .isSelected : [])
-            }
-        }
-        .background {
-            GeometryReader { geo in
-                Color.clear.preference(key: RailWidth.self, value: geo.size.width)
-            }
-        }
-        .onPreferenceChange(RailWidth.self) { width = $0 }
-        .simultaneousGesture(DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                if abs(value.translation.width) > abs(value.translation.height) { hover = state(at: value.location.x) }
-                else { hover = nil }
-            }
-            .onEnded { value in
-                defer { hover = nil }
-                if hover != nil {
-                    let target = state(at: value.location.x)
-                    if selection != target { selection = target }
+        Circle()
+            .strokeBorder(AngularGradient(colors: colors, center: .center), lineWidth: 2.5)
+            .overlay {
+                if status != .open {
+                    Image(systemName: status == .done ? "checkmark" : "pause.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.primary)
                 }
-            })
-        .padding(3).background(Color.purple.opacity(scheme == .dark ? 0.21 : 0.09), in: Capsule())
-        .animation(.easeOut(duration: 0.15), value: active)
+            }
+            .frame(width: 20, height: 20)
+            .accessibilityLabel(status.rawValue)
     }
-    @State private var width: CGFloat = 1
-    private func state(at x: CGFloat) -> StateTag {
-        states[min(2, max(0, Int(x / max(1, width) * 3)))]
-    }
-    private struct RailWidth: PreferenceKey {
-        static var defaultValue: CGFloat { 0 }
-        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+struct StatusMenu: View {
+    @Binding var selection: StateTag
+
+    var body: some View {
+        Menu {
+            Picker("事件状态", selection: $selection) {
+                ForEach([StateTag.open, .paused, .done], id: \.self) { state in
+                    Text(state.rawValue).tag(state)
+                }
+            }
+        } label: {
+            StatusRing(status: selection)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("事件状态")
+        .accessibilityValue(selection.rawValue)
+        .accessibilityIdentifier("eventStatus")
     }
 }

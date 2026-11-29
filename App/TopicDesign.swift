@@ -22,69 +22,134 @@ enum TopicDesign {
         }
     }
 }
-struct TopicBanner:View {
-    let title:String,root:URL
-    let topInset: CGFloat
-    let ready: Bool
-    let back: () -> Void
-    let add: () -> Void
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @State private var photo:UIImage?
-    @State private var selected:PhotosPickerItem?
-    @State private var error=""
-    private var file:URL {
-        let key=SHA256.hash(data:Data(title.utf8)).map{String(format:"%02x",$0)}.joined()
-        return root.appending(path:"cover-"+key+".jpg")
+struct CoverImage: View {
+    let title: String
+    @ObservedObject var book: Library
+    var thumbnail = false
+    @State private var image: UIImage?
+
+    var body: some View {
+        let cover = book.timeline(named: title)?.media.first
+        let fallback = thumbnail ? TopicDesign.icon(title) : (title == "海岸散步" ? "sample-sea" : "sample-cafe")
+        GeometryReader { geometry in
+            Image(uiImage: image ?? UIImage(named: fallback) ?? UIImage())
+                .resizable().scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+        }
+        .task(id: cover?.file ?? title) {
+            if let cover {
+                let result = await MediaIO.cached(cover, at: book.media)
+                if !Task.isCancelled { image = result }
+            } else {
+                let key = SHA256.hash(data: Data(title.utf8)).map { String(format: "%02x", $0) }.joined()
+                image = UIImage(contentsOfFile: book.root.appending(path: "cover-" + key + ".jpg").path)
+            }
+        }
     }
-    var body:some View {
-        let compact = verticalSizeClass == .compact
-        let iconSize: CGFloat = compact ? 76 : 128
-        VStack(spacing: 0) {
+}
+
+private func importCover(_ selection: PhotosPickerItem, into directory: URL) async throws -> Attachment {
+    guard let picked = try await selection.loadTransferable(type: PickedFile.self) else {
+        throw Problem("无法读取所选照片。")
+    }
+    defer { try? files.removeItem(at: picked.url) }
+    return try await MediaIO.ingest(picked.url, video: false, into: directory)
+}
+
+struct TopicBanner: View {
+    let title: String
+    @ObservedObject var book: Library
+    let topInset: CGFloat
+    let back: () -> Void
+    @State private var selection: PhotosPickerItem?
+    @State private var error = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Button(action: back) {
-                    Image(systemName: "chevron.backward")
-                        .frame(width: 42, height: 42)
-                        .background(.thinMaterial, in: Circle())
+                    Image(systemName: "chevron.backward").frame(width: 44, height: 44)
+                        .background(.regularMaterial, in: Circle())
                 }.accessibilityLabel("返回首页")
                 Spacer()
-                PhotosPicker(selection: $selected, matching: .images) {
-                    Image(systemName: "photo.badge.plus")
-                        .frame(width: 42, height: 42)
-                        .background(.thinMaterial, in: Circle())
+                PhotosPicker(selection: $selection, matching: .images) {
+                    Image(systemName: "photo.badge.plus").frame(width: 44, height: 44)
+                        .background(.regularMaterial, in: Circle())
                 }.accessibilityLabel("更换封面")
-            }
-            .foregroundStyle(.primary).padding(.horizontal, 19)
-            Image(TopicDesign.icon(title))
-                .resizable().frame(width: iconSize, height: iconSize)
-                .clipShape(RoundedRectangle(cornerRadius: iconSize * 0.22, style: .continuous))
-                .accessibilityHidden(true)
-                .padding(.top, compact ? 8 : 36)
-            Text(title).font(.title.bold()).multilineTextAlignment(.center)
-                .foregroundStyle(.white).padding(.horizontal, 19).padding(.top, 12)
-            Button(action: add) {
-                Label("添加记录", systemImage: "plus")
-                    .font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(.black.opacity(0.28), in: Capsule())
-            }.disabled(!ready).padding(.horizontal, 46).padding(.top, compact ? 12 : 28)
+            }.foregroundStyle(.primary)
+            Spacer(minLength: 75)
+            Text(title).font(.largeTitle.bold()).foregroundStyle(.white)
         }
-        .padding(.top, topInset + 4).padding(.bottom, compact ? 14 : 28)
+        .padding(.horizontal, 19).padding(.top, topInset + 4).padding(.bottom, 18)
         .background {
-            GeometryReader { geometry in
-                Image(uiImage: photo ?? UIImage(named: title == "海岸散步" ? "sample-sea" : "sample-cafe") ?? UIImage())
-                    .resizable().scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .scaleEffect(1.25).blur(radius: 28)
-                    .overlay(LinearGradient(colors: [.black.opacity(0.56), .black.opacity(0.27)],
-                                            startPoint: .top, endPoint: .bottom))
-                    .clipped()
+            CoverImage(title: title, book: book)
+                .overlay(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom))
+        }
+        .task(id: selection) {
+            guard let selection else { return }
+            do {
+                let cover = try await importCover(selection, into: book.media)
+                try Task.checkCancellation()
+                try book.saveTimeline(title, cover: cover, creating: false)
+            } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+        .alert("更换封面失败", isPresented: Binding(get: { !error.isEmpty }, set: { _ in error = "" })) {
+            Button("好") {}
+        } message: { Text(error) }
+    }
+}
+
+struct TimelineForm: View {
+    @ObservedObject var book: Library
+    let created: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var selection: PhotosPickerItem?
+    @State private var preview: UIImage?
+    @State private var saving = false
+    @State private var error = ""
+
+    var body: some View {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        NavigationStack {
+            Form {
+                Section("时间线名称") { TextField("例如：海岸散步", text: $title) }
+                Section("封面") {
+                    if let preview {
+                        Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: 170)
+                    }
+                    PhotosPicker(selection: $selection, matching: .images) {
+                        Label(selection == nil ? "选择封面照片" : "重新选择照片", systemImage: "photo")
+                    }
+                }
+                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("新建时间线").disabled(saving)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("创建") {
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            do {
+                                var cover: Attachment?
+                                if let selection { cover = try await importCover(selection, into: book.media) }
+                                try book.saveTimeline(name, cover: cover, creating: true)
+                                created(name)
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }.disabled(name.isEmpty || saving)
+                }
+            }
+            .interactiveDismissDisabled(saving)
+            .task(id: selection) {
+                preview = nil
+                guard let selection, let data = try? await selection.loadTransferable(type: Data.self),
+                      let image = UIImage(data: data) else { return }
+                let scaled = await image.byPreparingThumbnail(ofSize: CGSize(width: 640, height: 480))
+                if !Task.isCancelled { preview = scaled }
             }
         }
-        .task { photo = UIImage(contentsOfFile: file.path) }
-        .onChange(of:selected){_,item in Task{do{
-            guard let data=try await item?.loadTransferable(type:Data.self),let full=UIImage(data:data),let thumb=await full.byPreparingThumbnail(ofSize:CGSize(width:1400,height:1400)),let jpeg=thumb.jpegData(compressionQuality:0.85) else{throw Problem("无法读取封面图片。")}
-            try jpeg.write(to:file,options:.atomic);photo=thumb
-        }catch{self.error=error.localizedDescription}}}
-        .alert("更换封面失败",isPresented:Binding(get:{!error.isEmpty},set:{_ in error=""})){Button("好"){} } message:{Text(error)}
     }
 }

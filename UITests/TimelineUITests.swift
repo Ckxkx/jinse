@@ -2,10 +2,18 @@ import XCTest
 final class TimelineUITests:XCTestCase {
     func testAddFromEmptyTimeline(){
         let app=XCUIApplication();app.launchArguments=["--ui-test"];app.launch()
-        app.buttons["collection.生活手记"].tap()
-        app.buttons["写下第一条记录"].tap()
+        XCTAssertFalse(app.tabBars.buttons["时间线"].exists)
+        app.buttons["新建时间线"].tap()
+        let name = app.textFields["例如：海岸散步"]
+        name.tap()
+        name.typeText("Weekend")
+        app.buttons["创建"].tap()
+        XCTAssertTrue(app.buttons["添加事件"].waitForExistence(timeout: 10))
+        app.buttons["返回首页"].tap()
+        app.buttons["collection.Weekend"].tap()
+        app.buttons["添加事件"].tap()
         app.textFields["小标题"].tap();app.textFields["小标题"].typeText("Weekend walk")
-        app.buttons["暂时挂起"].tap();app.buttons["保存"].tap()
+        app.buttons["状态"].tap();app.buttons["暂时挂起"].tap();app.buttons["保存"].tap()
         XCTAssertTrue(app.buttons["Weekend walk"].waitForExistence(timeout:10))
         app.buttons["Weekend walk"].tap();XCTAssertTrue(app.buttons["编辑"].exists)
     }

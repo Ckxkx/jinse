@@ -22,20 +22,23 @@ struct Composer:View {
     var body:some View {
         NavigationStack {
             Form {
-                Section("记录内容") {
+                Section(draft.topicName) {
                     TextField("小标题",text:$draft.title,axis:.vertical).font(.title3.weight(.semibold))
                     TextField("写下当时的事…",text:$draft.body,axis:.vertical).lineLimit(4...18)
                 }
-                Section("归档与时间") {
-                    LabeledContent("时间线") {
-                        TextField("所属时间线", text: Binding(get: { draft.topic ?? "生活手记" }, set: { draft.topic = $0 }))
-                            .multilineTextAlignment(.trailing)
-                    }
+                Section("事件信息") {
                     DatePicker("日期", selection: $draft.date, displayedComponents: .date)
                     DatePicker("时刻", selection: $draft.date, displayedComponents: .hourAndMinute)
-                }
-                Section("状态"){
-                    ForEach(StateTag.allCases,id:\.self){s in Button {draft.status=s} label:{HStack{Label(s.rawValue,systemImage:s.icon);Spacer();if draft.status==s{Image(systemName:"checkmark")}}}.accessibilityAddTraits(draft.status==s ? .isSelected:[]) }
+                    Picker("状态", selection: $draft.status) {
+                        ForEach(StateTag.allCases, id: \.self) { state in
+                            Label(state.rawValue, systemImage: state.icon).tag(state)
+                        }
+                    }.accessibilityIdentifier("状态")
+                    if initial != nil {
+                        Picker("所属时间线", selection: Binding(get: { draft.topicName }, set: { draft.topic = $0 })) {
+                            ForEach(book.topicNames, id: \.self) { Text($0).tag($0) }
+                        }
+                    }
                 }
                 Section("图片与视频") {
                     ForEach(Array(draft.media.enumerated()),id:\.element.id){i,a in
@@ -51,7 +54,7 @@ struct Composer:View {
                 }
                 if busy {ProgressView("正在处理附件…")}
                 if !message.isEmpty {Text(message).foregroundStyle(.red)}
-            }.scrollContentBackground(.hidden).background(paper).tint(accent).disabled(busy).navigationTitle(initial==nil ? "写记录":"编辑记录").navigationBarTitleDisplayMode(.large)
+            }.scrollContentBackground(.hidden).background(Color(uiColor: .systemGroupedBackground)).tint(.blue).disabled(busy).navigationTitle(initial==nil ? "添加事件":"编辑事件").navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction){Button("取消"){if draft != fresh {discard=true}else{dismiss()}}.disabled(busy)}
                 ToolbarItem(placement:.confirmationAction){Button("保存"){save()}.disabled(busy || (draft.title+draft.body).trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}

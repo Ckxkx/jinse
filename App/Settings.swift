@@ -112,7 +112,7 @@ struct Settings:View {
                 do{read(try result.get())}catch{note=error.localizedDescription}
             }
             .confirmationDialog("先备份当前整库，再替换？",isPresented:$confirmReplace,titleVisibility:.visible){Button("创建快照并替换",role:.destructive){if let batch{apply(batch,replace:true)}}}
-        }
+        }.preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
     var syncSection:some View {
                 Section("加密同步"){

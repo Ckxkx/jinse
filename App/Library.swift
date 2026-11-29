@@ -20,6 +20,7 @@ struct Attachment: Codable, Equatable, Hashable, Identifiable {
 }
 struct Moment: Identifiable, Codable, Equatable {
     var id = UUID() // revision, also the identity of a conflict alternative
+    var isTimeline: Bool?
     var topic:String?
     var topicName:String { let value=topic?.trimmingCharacters(in:.whitespacesAndNewlines) ?? "";return value.isEmpty ? "生活手记":value }
     var record = UUID()
@@ -125,6 +126,22 @@ func digest(_ url: URL) throws -> String {
         items=sorted
     }
     func save(_ item: Moment) throws { try replace(History.merge(items,[item])) }
+    var events: [Moment] { items.filter { $0.isTimeline != true } }
+    var topicNames: [String] {
+        Set(items.filter { !$0.deleted }.map(\.topicName)).union(["生活手记"]).sorted()
+    }
+    func timeline(named name: String) -> Moment? {
+        items.first { $0.isTimeline == true && !$0.deleted && $0.topicName == name }
+    }
+    func saveTimeline(_ name: String, cover: Attachment?, creating: Bool) throws {
+        if creating && topicNames.contains(name) { throw Problem("已有同名时间线。") }
+        var record = timeline(named: name)?.revised() ?? Moment()
+        record.isTimeline = true
+        record.topic = name
+        record.title = name
+        record.media = cover.map { [$0] } ?? []
+        try save(record)
+    }
     func change(_ item: Moment, _ edit: (inout Moment)->Void) {
         do { var next=item.revised(); edit(&next); try save(next) } catch { self.error=error.localizedDescription }
     }

@@ -27,12 +27,12 @@ struct DirectoryHome:View {
     let enter:(String,String)->Void
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focused:Bool
+    @State private var creating = false
     @State private var keyword=""
     private var colors:DirectoryPalette { DirectoryPalette(dark:scheme == .dark) }
-    private var records:[Moment] { book.items.filter{!$0.deleted} }
+    private var records:[Moment] { book.events.filter{!$0.deleted} }
     private struct GroupRow:Identifiable {
         let title:String
-        let icon:String
         let records:[Moment]
         let query:String
         var id:String {title}
@@ -45,14 +45,14 @@ struct DirectoryHome:View {
     }
     private var groups:[GroupRow] {
         let all=records,term=keyword.trimmingCharacters(in:.whitespacesAndNewlines)
-        let titles=Set(all.map(\.topicName)).union(["生活手记"]).sorted()
+        let titles=book.topicNames
         return titles.compactMap { title in
             let named=title.localizedCaseInsensitiveContains(term)
             let items=all.filter { item in
                 item.topicName==title && (term.isEmpty || named || [item.title,item.body,item.place].contains{$0.localizedCaseInsensitiveContains(term)})
             }
             guard term.isEmpty || named || !items.isEmpty else{return nil}
-            return GroupRow(title:title,icon:TopicDesign.icon(title),records:items,query:named ? "":term)
+            return GroupRow(title:title,records:items,query:named ? "":term)
         }
     }
     var body:some View {
@@ -81,7 +81,12 @@ struct DirectoryHome:View {
             }.padding(.leading,14).padding(.trailing,3).frame(minHeight:44)
                 .modifier(DirectoryGlass())
                 .padding(.bottom,16)
-                Text("我的时间线").font(.subheadline.weight(.medium)).foregroundStyle(colors.secondary)
+                HStack {
+                    Text("我的时间线")
+                    Spacer()
+                    Button { creating = true } label: { Label("新建时间线", systemImage: "plus") }
+                        .foregroundStyle(Color.blue).disabled(!book.ready)
+                }.font(.subheadline.weight(.medium)).foregroundStyle(colors.secondary)
                     .padding(.leading,12).padding(.bottom,12)
                 if !book.ready { ProgressView("正在读取手记") }
                 else if groups.isEmpty { ContentUnavailableView("没有匹配的时间线",systemImage:"magnifyingglass") }
@@ -92,7 +97,7 @@ struct DirectoryHome:View {
                                 focused=false;enter(row.title,row.query)
                             } label:{
                                 HStack(spacing:15){
-                                    Image(row.icon).resizable().frame(width:38,height:38).clipShape(RoundedRectangle(cornerRadius:9))
+                                    CoverImage(title: row.title, book: book, thumbnail: true).frame(width:38,height:38).clipShape(RoundedRectangle(cornerRadius:9))
                                     VStack(alignment:.leading,spacing:3){
                                         Text(row.title).font(.body).lineLimit(1)
                                         Text(row.metadata).font(.footnote).foregroundStyle(colors.secondary)
@@ -107,6 +112,12 @@ struct DirectoryHome:View {
                     }
                 }
             }.padding(.horizontal,19).padding(.top,12).frame(maxWidth:.infinity,alignment:.leading)
+        }.sheet(isPresented: $creating) {
+            TimelineForm(book: book) { name in
+                creating = false
+                keyword = ""
+                enter(name, "")
+            }
         }.scrollDismissesKeyboard(.interactively)
         .background(colors.background.ignoresSafeArea()).foregroundStyle(Color.primary).tint(colors.foreground)
     }

@@ -59,7 +59,13 @@ struct DirectoryHome:View {
         ScrollView {
             VStack(alignment:.leading,spacing:0) {
                 HStack {
-                    Text("时间线").font(.largeTitle.bold())
+                    HStack(spacing: 10) {
+                        Image(TopicDesign.icon("生活手记"))
+                            .resizable().frame(width: 40, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .accessibilityHidden(true)
+                        Text("锦瑟手记").font(.title.bold())
+                    }
                     Spacer()
                     Button {  focused=false;settings() } label:{
                         Text("锦").font(.headline).foregroundStyle(.primary)

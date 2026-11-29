@@ -7,6 +7,7 @@ import Foundation
 private final class FixtureDAV:URLProtocol,@unchecked Sendable {
     static let lock=NSLock()
     static var objects:[String:(Data,String)]=[:]
+    static var omitETag=false
     static var interrupt=false
     override class func canInit(with request:URLRequest)->Bool{request.url?.host=="journal-fixture.invalid"}
     override class func canonicalRequest(for request:URLRequest)->URLRequest{request}
@@ -17,7 +18,7 @@ private final class FixtureDAV:URLProtocol,@unchecked Sendable {
         switch request.httpMethod{
         case "PROPFIND":status=207
         case "GET":
-            if let (bytes,etag)=Self.objects[name]{data=bytes;headers["ETag"]=etag}else{status=404}
+            if let (bytes,etag)=Self.objects[name]{data=bytes;if !Self.omitETag { headers["ETag"]=etag }}else{status=404}
         case "PUT":
             let current=Self.objects[name]?.1
             if let match=request.value(forHTTPHeaderField:"If-Match"),match != current{status=412}
@@ -41,6 +42,31 @@ private final class FixtureDAV:URLProtocol,@unchecked Sendable {
     override func stopLoading(){}
 }
 final class SyncTests:XCTestCase {
+    func testMissingETagPublishesAndReadsImmutableGenerations() async throws {
+        FixtureDAV.objects = [:]
+        FixtureDAV.omitETag = true
+        defer { FixtureDAV.omitETag = false; FixtureDAV.objects = [:] }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureDAV.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        var login = Login()
+        login.server = "https://journal-fixture.invalid"
+        login.phrase = "测试口令"
+        let dav = try DAV(login, transport: session)
+        let dir = try tempFolder()
+        defer { try? files.removeItem(at: dir) }
+        let first = Moment(), second = Moment(), third = Moment()
+        for item in [first, second, third] {
+            let batch = try await dav.exchange(items: [item], media: dir) { _ in }
+            try files.removeItem(at: batch.folder)
+        }
+        XCTAssertNotNil(FixtureDAV.objects[DAV.head + "-v2"])
+        let result = try await dav.exchange(items: [], media: dir) { _ in }
+        defer { try? files.removeItem(at: result.folder) }
+        XCTAssertEqual(Set(result.items.map(\.id)), Set([first.id, second.id, third.id]))
+        XCTAssertNil(FixtureDAV.objects[DAV.head + "-v3"])
+    }
     func testTwoLibrariesConflictWrongKeyAndInterruptedPublication()async throws{
         let configuration=URLSessionConfiguration.ephemeral;configuration.protocolClasses=[FixtureDAV.self]
         let session=URLSession(configuration:configuration);defer{session.invalidateAndCancel()}

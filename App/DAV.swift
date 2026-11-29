@@ -77,43 +77,82 @@ struct DAV {
         let (_,r)=try await call("PROPFIND",headers:["Depth":"0"],allowed:[404])
         if r.statusCode==404{_=try await call("MKCOL",allowed:[405])}
     }
+    private static func generation(_ index: Int) -> String { head + "-v" + String(index) }
+
+    private func latestGeneration() async throws -> (index: Int, data: Data)? {
+        func read(_ index: Int) async throws -> Data? {
+            let (data, response) = try await call("GET", Self.generation(index), allowed: [404])
+            return response.statusCode == 404 ? nil : data
+        }
+        guard var data = try await read(1) else { return nil }
+        var low = 1, high = 2
+        while let next = try await read(high) {
+            low = high
+            data = next
+            guard high <= Int.max / 2 else { throw Problem("远端版本编号无效。") }
+            high *= 2
+        }
+        while high - low > 1 {
+            let mid = low + (high - low) / 2
+            if let next = try await read(mid) { low = mid; data = next } else { high = mid }
+        }
+        return (low, data)
+    }
+
     func exchange(items:[Moment],media:URL,progress:@escaping @Sendable(String)->Void) async throws -> ImportBatch {
+        try await exchange(items: items, media: media, progress: progress, canRetry: true)
+    }
+
+    private func exchange(items: [Moment], media: URL, progress: @escaping @Sendable (String) -> Void, canRetry: Bool) async throws -> ImportBatch {
         try await prepare()
         let tmp=try tempFolder();defer{try? files.removeItem(at:tmp)}
         let archive=tmp.appending(path:"data")
         let (raw,response)=try await call("GET",Self.head,allowed:[404])
-        var merged=items
-        let master:SymmetricKey,salt:Data,condition:[String:String]
-        if response.statusCode==404 {
-            salt=Data((0..<16).map{_ in UInt8.random(in:0...255)});master=try Vault.key(login.phrase,salt:salt);condition=["If-None-Match":"*"]
-        }else{
-            guard let etag=response.value(forHTTPHeaderField:"ETag"),!etag.hasPrefix("W/"),etag.hasPrefix("\"") else{throw Problem("服务器缺少强 ETag，无法安全更新远端。")}
-            condition=["If-Match":etag]
-            let env=try JSONDecoder().decode(Envelope.self,from:raw)
-            guard env.version==1 else{throw Problem("远端格式不支持。")}
-            salt=env.salt;master=try Vault.key(login.phrase,salt:salt)
-            let parts=try JSONDecoder().decode(Parts.self,from:Vault.open(env.sealed,key:master,name:env.identity.uuidString))
-            try Data().write(to:archive)
-            let output=try FileHandle(forWritingTo:archive);defer{try? output.close()}
-            for (i,id) in parts.ids.enumerated() {
-                progress("下载并校验分片 "+String(i+1)+"/"+String(parts.ids.count))
-                let (bytes,_)=try await call("GET",id.uuidString)
-                try output.write(contentsOf:Vault.open(bytes,key:master,name:id.uuidString))
-            }
-            let remote=try Archive.read(archive)
+        let etag = response.value(forHTTPHeaderField: "ETag")
+        let strong = etag.flatMap { $0.hasPrefix("\"") && $0.hasSuffix("\"") ? $0 : nil }
+        // Servers without strong validators publish immutable numbered manifests.
+        // Locate the last occupied slot without listing a directory of encrypted chunks.
+        let latest = try await latestGeneration()
+        var merged = items
+        var latestIDs: Set<UUID> = []
+        var salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
+        for manifest in [response.statusCode == 404 ? nil : raw, latest?.data].compactMap({ $0 }) {
+            let env = try JSONDecoder().decode(Envelope.self, from: manifest)
+            guard env.version == 1 else { throw Problem("远端格式不支持。") }
+            salt = env.salt
+            let key = try Vault.key(login.phrase, salt: salt)
+            let parts = try JSONDecoder().decode(Parts.self, from: Vault.open(env.sealed, key: key, name: env.identity.uuidString))
+            try Data().write(to: archive)
+            let output = try FileHandle(forWritingTo: archive)
             do {
-                merged=try History.merge(items,remote.items)
-                if Set(merged.map(\.id))==Set(remote.items.map(\.id)){return remote}
-                try remote.install(in:media)
-            }catch{try? files.removeItem(at:remote.folder);throw error}
-            try? files.removeItem(at:remote.folder)
+                for (i, id) in parts.ids.enumerated() {
+                    progress("下载并校验分片 "+String(i+1)+"/"+String(parts.ids.count))
+                    let (bytes, _) = try await call("GET", id.uuidString)
+                    try output.write(contentsOf: Vault.open(bytes, key: key, name: id.uuidString))
+                }
+                try output.close()
+            } catch { try? output.close(); throw error }
+            let remote = try Archive.read(archive)
+            defer { try? files.removeItem(at: remote.folder) }
+            merged = try History.merge(merged, remote.items)
+            try remote.install(in: media)
+            latestIDs = Set(remote.items.map(\.id))
         }
-        // Verify conditional writes on an isolated object before publishing a snapshot.
-        let probe=UUID().uuidString
-        _=try await call("PUT",probe,data:Data(),headers:["If-None-Match":"*"])
-        let (_,probeResponse)=try await call("PUT",probe,data:Data(),headers:["If-Match":"\"nonexistent-epoch\""],allowed:[412])
-        _=try await call("DELETE",probe)
-        guard probeResponse.statusCode==412 else{throw Problem("服务端忽略 If-Match，无法安全处理并发写入。")}
+        if (latest != nil || response.statusCode != 404), Set(merged.map(\.id)) == latestIDs {
+            return try Archive.read(archive)
+        }
+        let master = try Vault.key(login.phrase, salt: salt)
+        let append = latest != nil || (response.statusCode != 404 && strong == nil)
+        let destination = append ? Self.generation((latest?.index ?? 0) + 1) : Self.head
+        let updating = !append && response.statusCode != 404
+        var condition = ["If-None-Match": "*"]
+        if updating, let strong { condition = ["If-Match": strong] }
+        let probe = UUID().uuidString
+        _ = try await call("PUT", probe, data: Data(), headers: ["If-None-Match": "*"])
+        let probeHeader = updating ? ["If-Match": "\"nonexistent-epoch\""] : ["If-None-Match": "*"]
+        let (_, probeResponse) = try await call("PUT", probe, data: Data(), headers: probeHeader, allowed: [412])
+        _ = try await call("DELETE", probe)
+        guard probeResponse.statusCode == 412 else { throw Problem("服务器未执行条件写入，已停止同步以保留远端记录。") }
         try Archive.write(merged,media:media,to:archive)
         let total=try files.attributesOfItem(atPath:archive.path)[.size] as? NSNumber
         let input=try FileHandle(forReadingFrom:archive);defer{try? input.close()}
@@ -125,7 +164,11 @@ struct DAV {
         }
         let id=UUID(),sealed=try Vault.seal(JSONEncoder().encode(Parts(ids:ids)),key:master,name:id.uuidString)
         let env=Envelope(version:1,salt:salt,identity:id,sealed:sealed)
-        _=try await call("PUT",Self.head,data:JSONEncoder().encode(env),headers:condition)
+        let (_, publication) = try await call("PUT", destination, data: JSONEncoder().encode(env), headers: condition, allowed: [412])
+        if publication.statusCode == 412 {
+            guard canRetry else { throw Problem("其他设备正在同步，请稍后重试。") }
+            return try await exchange(items: items, media: media, progress: progress, canRetry: false)
+        }
         return try Archive.read(archive)
     }
 }

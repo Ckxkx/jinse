@@ -20,6 +20,7 @@ struct Attachment: Codable, Equatable, Hashable, Identifiable {
 }
 struct Moment: Identifiable, Codable, Equatable {
     var id = UUID() // revision, also the identity of a conflict alternative
+    var purged: Bool?
     var isTimeline: Bool?
     var topic:String?
     var topicName:String { let value=topic?.trimmingCharacters(in:.whitespacesAndNewlines) ?? "";return value.isEmpty ? "生活手记":value }
@@ -46,7 +47,13 @@ enum History {
         }
         var superseded: [UUID:Set<UUID>] = [:]
         for item in versions.values { superseded[item.record,default:[]].formUnion(item.ancestors) }
-        return versions.values.filter { !(superseded[$0.record]?.contains($0.id) ?? false) }.sorted {
+        // A permanent deletion wins over later-arriving branches of the same record.
+        let purges = Dictionary(grouping: versions.values.filter { $0.purged == true }, by: \.record)
+            .compactMapValues { $0.map { $0.id.uuidString }.min() }
+        return versions.values.filter { item in
+            if let winner = purges[item.record] { return item.id.uuidString == winner }
+            return !(superseded[item.record]?.contains(item.id) ?? false)
+        }.sorted {
             $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date
         }
     }
@@ -127,11 +134,11 @@ func digest(_ url: URL) throws -> String {
     }
     func save(_ item: Moment) throws { try replace(History.merge(items,[item])) }
     var removedTopics: Set<String> {
-        Set(items.filter { $0.isTimeline == true && $0.deleted }.map(\.topicName))
+        Set(items.filter { $0.isTimeline == true && $0.deleted && $0.purged != true }.map(\.topicName))
     }
     var events: [Moment] {
         let removed = removedTopics
-        return items.filter { $0.isTimeline != true && !removed.contains($0.topicName) }
+        return items.filter { $0.purged != true && $0.isTimeline != true && !removed.contains($0.topicName) }
     }
     func trashTopic(_ name: String) {
         var marker = timeline(named: name)?.revised() ?? Moment()
@@ -142,7 +149,9 @@ func digest(_ url: URL) throws -> String {
         do { try save(marker) } catch { self.error = error.localizedDescription }
     }
     var topicNames: [String] {
-        Set(items.filter { !$0.deleted }.map(\.topicName)).union(["生活手记"]).subtracting(removedTopics).sorted()
+        let defaultPurged = items.contains { $0.purged == true && $0.isTimeline == true && $0.topic == "生活手记" }
+        return Set(items.filter { !$0.deleted }.map(\.topicName))
+            .union(defaultPurged ? [] : ["生活手记"]).subtracting(removedTopics).sorted()
     }
     func timeline(named name: String) -> Moment? {
         items.first { $0.isTimeline == true && !$0.deleted && $0.topicName == name }
@@ -156,6 +165,40 @@ func digest(_ url: URL) throws -> String {
         record.title = name
         record.media = cover.map { [$0] } ?? []
         try save(record)
+    }
+    func permanentlyDelete(_ item: Moment) throws {
+        guard items.contains(where: { $0.id == item.id && $0.deleted && $0.purged != true }) else {
+            throw Problem("这条记录已更新，请重新选择。")
+        }
+        let timeline = item.isTimeline == true
+        let targets = items.filter {
+            $0.purged != true && ($0.record == item.record || (timeline && $0.topicName == item.topicName))
+        }
+        let markers = Dictionary(grouping: targets, by: \.record).map { record, versions in
+            var marker = Moment()
+            marker.record = record
+            marker.deleted = true
+            marker.purged = true
+            if versions.contains(where: { $0.isTimeline == true && $0.topicName == "生活手记" }) {
+                marker.isTimeline = true
+                marker.topic = "生活手记"
+            }
+            for version in versions {
+                marker.ancestors.insert(version.id)
+                marker.ancestors.formUnion(version.ancestors)
+            }
+            return marker
+        }
+        try replace(items + markers)
+        let retained = Set(items.flatMap { $0.media.map(\.file) })
+        for file in Set(targets.flatMap { $0.media.map(\.file) }).subtracting(retained) where Archive.valid(file) {
+            try? files.removeItem(at: media.appending(path: file))
+            try? files.removeItem(at: URL.cachesDirectory.appending(path: file + ".jpg"))
+        }
+        if timeline {
+            let key = SHA256.hash(data: Data(item.topicName.utf8)).map { String(format: "%02x", $0) }.joined()
+            try? files.removeItem(at: root.appending(path: "cover-" + key + ".jpg"))
+        }
     }
     func change(_ item: Moment, _ edit: (inout Moment)->Void) {
         do { var next=item.revised(); edit(&next); try save(next) } catch { self.error=error.localizedDescription }

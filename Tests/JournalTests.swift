@@ -20,6 +20,25 @@ final class JournalTests:XCTestCase {
         XCTAssertTrue(book.topicNames.contains("生活手记"))
     }
 
+    @MainActor func testPermanentTimelineDeletionSurvivesMergeAndAllowsNameReuse() throws {
+        let root = try tempFolder()
+        defer { try? files.removeItem(at: root) }
+        let book = Library(root: root)
+        var event = Moment()
+        event.body = "旧事件"
+        try book.save(event)
+        book.trashTopic("生活手记")
+        let marker = try XCTUnwrap(book.items.first { $0.isTimeline == true })
+        try book.permanentlyDelete(marker)
+        try book.replace(History.merge(book.items, [event.revised(), marker]))
+        XCTAssertTrue(book.events.isEmpty)
+        XCTAssertFalse(book.topicNames.contains("生活手记"))
+        XCTAssertTrue(book.items.allSatisfy { $0.purged == true && $0.body.isEmpty })
+        try book.saveTimeline("生活手记", cover: nil, creating: true)
+        XCTAssertEqual(book.topicNames, ["生活手记"])
+        XCTAssertTrue(book.events.isEmpty)
+    }
+
     func testBackdatedHistoryAndRoundtrip() throws {
         let dir=try tempFolder();defer{try? files.removeItem(at:dir)}
         var item=Moment();item.date=Date().addingTimeInterval(-86400);item.body="昨天沿着海岸走了一小时。";item.status = .paused

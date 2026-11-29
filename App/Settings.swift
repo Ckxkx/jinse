@@ -84,6 +84,7 @@ struct Settings:View {
     @State private var exporting:URL?
     @State private var working=""
     @State private var note=""
+    @State private var purgeTarget: Moment?
     @State private var confirmReplace=false
     @State private var advanced=false
     var conflicts:[Moment]{book.items.filter{v in book.items.contains{$0.record==v.record && $0.id != v.id}}}
@@ -140,9 +141,26 @@ struct Settings:View {
                     VStack(alignment:.leading){Text(v.heading);Text(v.body);Text(v.deleted ? "已删除":v.status.rawValue);Button("保留此版本"){book.resolve(v)}}
                 }}}
                 Section("最近删除"){
-                    let removed=book.items.filter(\.deleted)
-                    if removed.isEmpty{Text("暂无删除的记录").foregroundStyle(.secondary)}
-                    ForEach(removed){v in HStack{Text(v.isTimeline == true ? "时间线 · "+v.topicName : v.heading);Spacer();Button("恢复"){book.change(v){$0.deleted=false}}}}
+                    let removed = book.items.filter { $0.deleted && $0.purged != true }
+                    if removed.isEmpty { Text("暂无删除的记录").foregroundStyle(.secondary) }
+                    ForEach(removed) { item in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(item.isTimeline == true ? "时间线 · " + item.topicName : item.heading)
+                            HStack(spacing: 24) {
+                                Button("恢复") { book.change(item) { $0.deleted = false } }
+                                Button("永久删除", role: .destructive) { purgeTarget = item }
+                            }.buttonStyle(.borderless)
+                        }
+                    }
+
+                }
+                .confirmationDialog("确定永久删除？", isPresented: Binding(get: { purgeTarget != nil }, set: { if !$0 { purgeTarget = nil } }), titleVisibility: .visible, presenting: purgeTarget) { item in
+                    Button("永久删除", role: .destructive) {
+                        do { try book.permanentlyDelete(item) } catch { note = error.localizedDescription }
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: { item in
+                    Text(item.isTimeline == true ? "「" + item.topicName + "」及其中的全部事件将被永久删除，无法从最近删除恢复。" : "「" + item.heading + "」将被永久删除，无法从最近删除恢复。")
                 }
                 if !working.isEmpty{ProgressView(working)}
                 if !note.isEmpty{Text(note)}

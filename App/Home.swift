@@ -23,7 +23,7 @@ struct Home:View {
     @State private var selected:Moment?
     @State private var asset:Attachment?
     @Environment(\.scenePhase) var phase
-    @ScaledMetric(relativeTo:.caption) var column:CGFloat=62
+    @ScaledMetric(relativeTo:.headline) var column:CGFloat=72
     var shown:[Moment] { book.items.filter { !$0.deleted && $0.topicName==topic && (scope==nil || scope==$0.status) && (query.isEmpty || [$0.title,$0.body,$0.place].contains { $0.localizedCaseInsensitiveContains(query) }) } }
     var body:some View {
         TabView(selection:$tab) {
@@ -130,7 +130,7 @@ struct TimelineRow:View {
     var body:some View {
         HStack(alignment:.top,spacing:0) {
             VStack(alignment:.trailing,spacing:3) {
-                Text(item.date,format:.dateTime.hour(.twoDigits(amPM:.omitted)).minute()).font(.subheadline.weight(.medium)).monospacedDigit()
+                Text(item.date,format:.dateTime.hour(.twoDigits(amPM:.omitted)).minute()).font(.system(.headline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
                 if first {
                     if !Calendar.current.isDate(item.date,equalTo:Date(),toGranularity:.year){Text(item.date,format:.dateTime.year())}
                     Text(item.date,format:.dateTime.month().day())

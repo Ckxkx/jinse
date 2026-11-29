@@ -325,16 +325,21 @@ struct StatusRail: View {
     private let states: [StateTag] = [.open, .paused, .done]
     var body: some View {
         let active = hover ?? selection
-        let tint: Color = active == .done ? .green : active == .paused ? .orange : .blue
+        let highlight = LinearGradient(colors: [
+            Color(red: 0.28, green: 0.23, blue: 0.70),
+            Color(red: 0.48, green: 0.20, blue: 0.68),
+            Color(red: 0.62, green: 0.18, blue: 0.56)
+        ], startPoint: .leading, endPoint: .trailing)
         HStack(spacing: 0) {
             ForEach(states, id: \.self) { state in
                 Button {
                     if selection != state { selection = state }
                 } label: {
                     Text(state.rawValue).font(.caption.weight(.semibold))
+                        .foregroundStyle(state == active ? Color.white : Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .background {
-                            if state == active { Capsule().fill(tint.opacity(scheme == .dark ? 0.42 : 0.26)).matchedGeometryEffect(id: "selection", in: railAnimation) }
+                            if state == active { Capsule().fill(highlight).matchedGeometryEffect(id: "selection", in: railAnimation) }
                         }
                 }.buttonStyle(.plain).accessibilityAddTraits(state == selection ? .isSelected : [])
             }
@@ -357,7 +362,7 @@ struct StatusRail: View {
                     if selection != target { selection = target }
                 }
             })
-        .padding(3).background(Color.secondary.opacity(0.11), in: Capsule())
+        .padding(3).background(Color.purple.opacity(scheme == .dark ? 0.21 : 0.09), in: Capsule())
         .animation(.easeOut(duration: 0.15), value: active)
     }
     @State private var width: CGFloat = 1

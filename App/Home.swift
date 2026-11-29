@@ -187,8 +187,14 @@ struct TimelineRow:View {
     }
     private var displayTitle: String {
         guard !item.title.isEmpty else { return item.body }
+        let equivalentStatus: String
+        switch item.status {
+        case .done: equivalentStatus = "已完成|已解决"
+        case .open: equivalentStatus = "未完成|未解决"
+        case .paused: equivalentStatus = "暂时挂起"
+        }
         let cleaned = item.title.replacingOccurrences(
-            of: #"[（(]\s*(已完成|未完成|已解决|未解决|暂时挂起)[!！]?\s*[）)]"#,
+            of: #"[（(]\s*(?:\#(equivalentStatus))[!！]?\s*[）)]\s*$"#,
             with: "", options: .regularExpression
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? item.title : cleaned

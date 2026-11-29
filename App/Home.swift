@@ -66,62 +66,68 @@ struct Home:View {
     private func timeline(topic: String) -> some View {
         let shown = visibleEvents(in: topic)
         return GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    TopicBanner(title: topic, book: book, topInset: geometry.safeAreaInsets.top).id(topic)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        TopicBanner(title: topic, book: book, topInset: geometry.safeAreaInsets.top).id(topic)
 
-                    HStack {
-                        Text("事件").font(.headline)
-                        Spacer()
-                        Menu {
-                            Picker("按事件时间排序", selection: $ascending) {
-                                Text("顺序 · 最早在前").tag(true)
-                                Text("倒序 · 最新在前").tag(false)
-                            }
-                        } label: {
-                            Label(ascending ? "顺序" : "倒序", systemImage: "arrow.up.arrow.down")
-                        }.accessibilityLabel("事件排序")
-                        Menu { Button("全部状态"){scope=nil};ForEach(StateTag.allCases,id:\.self){ s in Button(s.rawValue){scope=s} } } label:{Image(systemName:scope==nil ? "line.3.horizontal.decrease.circle":"line.3.horizontal.decrease.circle.fill")}.accessibilityLabel("筛选状态")
-                    }.buttonStyle(.borderless).padding(.horizontal, 14).frame(minHeight: 54)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 23))
-                        .padding(.horizontal, 19).padding(.top, 15)
-                    if !query.isEmpty { Button("清除搜索 · "+query){query=""}.font(.caption).padding(6) }
-                    if let scope { Button("清除筛选 · "+scope.rawValue){self.scope=nil}.font(.caption).padding(6) }
-                    if !book.ready { ProgressView("正在读取手记").frame(maxWidth:.infinity,maxHeight:.infinity) }
-                    else if shown.isEmpty {
-                        ContentUnavailableView {
-                            Label(!book.events.contains(where:{ !$0.deleted && $0.topicName == topic }) ? "从此刻开始" : "没有匹配的记录",systemImage:"book.pages")
-                        } description:{ Text(!book.events.contains(where:{ !$0.deleted && $0.topicName == topic }) ? "记下今天做过的事，以及想留下的片刻。" : "试试其他关键词或状态。") } actions:{
-                            if !book.events.contains(where:{!$0.deleted && $0.topicName==topic}) {
-                                Button("写下第一条记录"){composerTopic=topic}
-                                Button("导入已有数据"){importing=true;settings=true}
-                            } else { Button("清除条件"){query="";scope=nil} }
-                        }
-                    } else {
-                        let rows = ascending ? Array(shown.reversed()) : shown
-                        LazyVStack(spacing:0) {
-                            ForEach(timelineRows(rows)) { row in
-                                let index=row.index,item=row.item
-                                let first=index==0 || !Calendar.current.isDate(rows[index-1].date,inSameDayAs:item.date)
-                                TimelineRow(item:item,first:first,firstRow:index==0,lastRow:index==rows.count-1,
-                                            nextDay:index+1<rows.count && !Calendar.current.isDate(rows[index+1].date,inSameDayAs:item.date),
-                                            column:column,dir:book.media,open:{selected=item},preview:{asset=$0},
-                                            change:{ state in book.change(item){$0.status=state} })
-                            }
-                        }.padding(14)
+                        HStack {
+                            Text("事件").font(.headline)
+                            Spacer()
+                            Menu {
+                                Picker("按事件时间排序", selection: $ascending) {
+                                    Text("顺序 · 最早在前").tag(true)
+                                    Text("倒序 · 最新在前").tag(false)
+                                }
+                            } label: {
+                                Label(ascending ? "顺序" : "倒序", systemImage: "arrow.up.arrow.down").frame(minWidth: 44, minHeight: 44)
+                            }.accessibilityLabel("事件排序")
+                            Menu { Button("全部状态"){scope=nil};ForEach(StateTag.allCases,id:\.self){ s in Button(s.rawValue){scope=s} } } label:{Label("筛选", systemImage:scope==nil ? "line.3.horizontal.decrease.circle":"line.3.horizontal.decrease.circle.fill").frame(minWidth: 44, minHeight: 44)}.accessibilityLabel("筛选状态")
+                        }.labelStyle(.titleAndIcon).font(.subheadline).buttonStyle(.borderless).padding(.horizontal, 14).frame(minHeight: 54)
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 23))
-                            .padding(.horizontal, 19).padding(.vertical, 12)
+                            .padding(.horizontal, 19).padding(.top, 15)
+                        if !query.isEmpty { Button("清除搜索 · "+query){query=""}.font(.caption).padding(6) }
+                        if let scope { Button("清除筛选 · "+scope.rawValue){self.scope=nil}.font(.caption).padding(6) }
+                        if !book.ready { ProgressView("正在读取手记").frame(maxWidth:.infinity,maxHeight:.infinity) }
+                        else if shown.isEmpty {
+                            ContentUnavailableView {
+                                Label(!book.events.contains(where:{ !$0.deleted && $0.topicName == topic }) ? "从此刻开始" : "没有匹配的记录",systemImage:"book.pages")
+                            } description:{ Text(!book.events.contains(where:{ !$0.deleted && $0.topicName == topic }) ? "记下今天做过的事，以及想留下的片刻。" : "试试其他关键词或状态。") } actions:{
+                                if !book.events.contains(where:{!$0.deleted && $0.topicName==topic}) {
+                                    Button("写下第一条记录"){composerTopic=topic}
+                                    Button("导入已有数据"){importing=true;settings=true}
+                                } else { Button("清除条件"){query="";scope=nil} }
+                            }
+                        } else {
+                            let rows = ascending ? Array(shown.reversed()) : shown
+                            LazyVStack(spacing:0) {
+                                ForEach(timelineRows(rows)) { row in
+                                    let index=row.index,item=row.item
+                                    let first=index==0 || !Calendar.current.isDate(rows[index-1].date,inSameDayAs:item.date)
+                                    TimelineRow(item:item,first:first,firstRow:index==0,lastRow:index==rows.count-1,
+                                                nextDay:index+1<rows.count && !Calendar.current.isDate(rows[index+1].date,inSameDayAs:item.date),
+                                                column:column,dir:book.media,open:{selected=item},preview:{asset=$0},
+                                                change:{ state in book.change(item){$0.status=state} })
+                                }
+                            }.padding(14)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 23))
+                                .padding(.horizontal, 19).padding(.vertical, 12)
+                        }
                     }
                 }
-            }
-            .contentMargins(.bottom, 70, for: .scrollContent)
-            .overlay(alignment: .bottomTrailing) {
+                .contentMargins(.bottom, 20, for: .scrollContent)
                 Button { composerTopic = topic } label: {
                     Image(systemName: "plus").font(.title2.weight(.semibold))
-                        .frame(width: 52, height: 52).foregroundStyle(.white)
+                        .frame(width: 48, height: 48).foregroundStyle(.white)
                         .background(Color.blue, in: Circle())
-                }.accessibilityLabel("添加事件").disabled(!book.ready).padding(16)
+                }
+                .accessibilityLabel("添加事件").disabled(!book.ready)
+                .padding(.horizontal, 19).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea(edges: .bottom))
             }
+            .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
             .background(Color(uiColor: .systemGroupedBackground))
             .ignoresSafeArea(edges: .top)
         }
@@ -146,12 +152,17 @@ struct TimelineRow:View {
     @ScaledMetric(relativeTo:.headline) var axis:CGFloat=12
     var body:some View {
         HStack(alignment:.top,spacing:0) {
-            VStack(alignment:.trailing,spacing:3) {
-                Text(item.date,format:.dateTime.hour(.twoDigits(amPM:.omitted)).minute()).font(.system(.headline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Color.blue)
+            VStack(alignment:.trailing,spacing:6) {
+                Text(item.date,format:.dateTime.hour(.twoDigits(amPM:.omitted)).minute()).font(.system(.subheadline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Color.blue)
                 if first {
                     if !Calendar.current.isDate(item.date,equalTo:Date(),toGranularity:.year){Text(item.date,format:.dateTime.year())}
-                    Text(item.date,format:.dateTime.month().day())
-                    Text(item.date,format:.dateTime.weekday(.abbreviated))
+                    ViewThatFits(in: .horizontal) {
+                        Text(item.date, format: .dateTime.month(.twoDigits).day(.twoDigits).weekday(.abbreviated)).fixedSize()
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(item.date, format: .dateTime.month().day())
+                            Text(item.date, format: .dateTime.weekday(.abbreviated))
+                        }
+                    }
                 }
             }.font(.caption).foregroundStyle(.secondary).frame(width:min(column,105),alignment:.trailing)
             Color.clear.frame(width:22)
@@ -174,7 +185,15 @@ struct TimelineRow:View {
             }
         }
     }
-    var title:some View { Button(action:open){Text(item.title.isEmpty ? item.body:item.title).font(item.title.isEmpty ? .body:.headline).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
+    private var displayTitle: String {
+        guard !item.title.isEmpty else { return item.body }
+        let cleaned = item.title.replacingOccurrences(
+            of: #"[（(]\s*(已完成|未完成|已解决|未解决|暂时挂起)[!！]?\s*[）)]"#,
+            with: "", options: .regularExpression
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? item.title : cleaned
+    }
+    var title:some View { Button(action:open){Text(displayTitle).font(item.title.isEmpty ? .body:.headline).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
     var status:some View { Menu { ForEach(StateTag.allCases,id:\.self){s in Button {change(s)} label:{Label(s.rawValue,systemImage:s.icon)} } } label:{Label(item.status.rawValue,systemImage:item.status.icon).font(.caption).foregroundStyle(accent)} }
 }
 struct Gallery:View {

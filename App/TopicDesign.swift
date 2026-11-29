@@ -70,7 +70,12 @@ struct TopicBanner: View {
             .frame(maxWidth: .infinity, minHeight: originalHeight * 1.10, alignment: .bottomLeading)
             .background {
                 CoverImage(title: title, book: book)
-                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom))
+                    .overlay(LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black.opacity(0.15), location: 0.45),
+                        .init(color: .black.opacity(0.72), location: 0.83),
+                        .init(color: .black.opacity(0.82), location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
             }
     }
 }

@@ -32,21 +32,39 @@ struct TopicBanner:View {
         return root.appending(path:"cover-"+key+".jpg")
     }
     var body:some View {
-        ZStack(alignment:.bottomLeading){
-            GeometryReader{g in
-                Image(uiImage:photo ?? UIImage(named:title=="海岸散步" ? "sample-sea":"sample-cafe") ?? UIImage())
-                    .resizable().scaledToFill().frame(width:g.size.width,height:g.size.height).clipped()
+        VStack(spacing: 10) {
+            Image(TopicDesign.icon(title))
+                .resizable().frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title).font(.title2.bold()).foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 48).padding(.vertical, 30)
+        .frame(maxWidth: .infinity)
+        .background {
+            GeometryReader { geometry in
+                Image(uiImage: photo ?? UIImage(named: title == "海岸散步" ? "sample-sea" : "sample-cafe") ?? UIImage())
+                    .resizable().scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .scaleEffect(1.2).blur(radius: 18)
+                    .overlay(Color.black.opacity(0.38))
+                    .clipped()
             }
-            LinearGradient(colors:[.clear,.black.opacity(0.78)],startPoint:.top,endPoint:.bottom)
-            HStack(alignment:.bottom){
-                VStack(alignment:.leading,spacing:8){
-                    Image(TopicDesign.icon(title)).resizable().frame(width:48,height:48).clipShape(RoundedRectangle(cornerRadius:12))
-                    Text(title).font(.title2.bold()).foregroundStyle(.white)
-                }
-                Spacer()
-                PhotosPicker(selection:$selected,matching:.images){Image(systemName:"photo.badge.plus").padding(10).background(.black.opacity(0.5),in:Circle()).foregroundStyle(.white)}.accessibilityLabel("更换封面")
-            }.padding(16)
-        }.frame(height:146).task{photo=UIImage(contentsOfFile:file.path)}
+            .mask(LinearGradient(stops: [
+                .init(color: .black, location: 0.90),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom))
+        }
+        .overlay(alignment: .topTrailing) {
+            PhotosPicker(selection: $selected, matching: .images) {
+                Image(systemName: "photo.badge.plus")
+                    .foregroundStyle(.white).padding(8)
+                    .background(.black.opacity(0.22), in: Circle())
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel("更换封面").padding(4)
+        }
+        .task { photo = UIImage(contentsOfFile: file.path) }
         .onChange(of:selected){_,item in Task{do{
             guard let data=try await item?.loadTransferable(type:Data.self),let full=UIImage(data:data),let thumb=await full.byPreparingThumbnail(ofSize:CGSize(width:1400,height:1400)),let jpeg=thumb.jpegData(compressionQuality:0.85) else{throw Problem("无法读取封面图片。")}
             try jpeg.write(to:file,options:.atomic);photo=thumb

@@ -6,8 +6,8 @@ private struct DirectoryPalette {
         let rgb = dark ? darkValue : lightValue
         return Color(red:Double(rgb >> 16)/255,green:Double(rgb >> 8 & 255)/255,blue:Double(rgb & 255)/255)
     }
-    var background:Color { dark ? .black:.white }
-    var card:Color { gray(0x1A1A1A,0xF3F3F3) }
+    var background:Color { Color(uiColor: .systemGroupedBackground) }
+    var card:Color { Color(uiColor: .secondarySystemGroupedBackground) }
     var pill:Color { gray(0x2D2D2D,0xE7E7E7) }
     var secondary:Color { gray(0xA1A1A1,0x626262) }
     var foreground:Color { dark ? .white:.black }
@@ -92,16 +92,16 @@ struct DirectoryHome:View {
                                 focused=false;enter(row.title,row.query)
                             } label:{
                                 HStack(spacing:12){
-                                    Image(row.icon).resizable().frame(width:48,height:48).clipShape(RoundedRectangle(cornerRadius:12))
+                                    Image(row.icon).resizable().frame(width:38,height:38).clipShape(RoundedRectangle(cornerRadius:9))
                                     VStack(alignment:.leading,spacing:3){
-                                        Text(row.title).font(.body.weight(.semibold)).lineLimit(1)
+                                        Text(row.title).font(.body).lineLimit(1)
                                         Text(row.metadata).font(.footnote).foregroundStyle(colors.secondary)
                                     }.frame(maxWidth:.infinity,alignment:.leading)
-                                    Text("进入").font(.system(size:14,weight:.semibold)).foregroundStyle(colors.foreground)
+                                    Text("进入").font(.subheadline.weight(.semibold)).foregroundStyle(Color.blue)
                                         .padding(.vertical,6).padding(.horizontal,16).background(colors.pill,in:Capsule()).fixedSize()
-                                }.padding(.horizontal,16).padding(.vertical,12)
-                                    .background(colors.card,in:RoundedRectangle(cornerRadius:16,style:.continuous))
-                                    .contentShape(RoundedRectangle(cornerRadius:16,style:.continuous))
+                                }.padding(.horizontal,16).padding(.vertical,13)
+                                    .background(colors.card,in:RoundedRectangle(cornerRadius:22,style:.continuous))
+                                    .contentShape(RoundedRectangle(cornerRadius:22,style:.continuous))
                             }.buttonStyle(CollectionPress()).accessibilityIdentifier("collection."+row.id)
                         }
                     }

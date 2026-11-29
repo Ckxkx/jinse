@@ -79,7 +79,6 @@ struct Home:View {
                 }.buttonStyle(.borderless).padding()
                 if search { TextField("搜索标题、正文或地点",text:$query).textFieldStyle(.roundedBorder).padding(.horizontal) }
                 if let scope { Button("清除筛选 · "+scope.rawValue){self.scope=nil}.font(.caption).padding(6) }
-                Divider()
                 if !book.ready { ProgressView("正在读取手记").frame(maxWidth:.infinity,maxHeight:.infinity) }
                 else if shown.isEmpty {
                     ContentUnavailableView {
@@ -130,7 +129,7 @@ struct TimelineRow:View {
     var body:some View {
         HStack(alignment:.top,spacing:0) {
             VStack(alignment:.trailing,spacing:3) {
-                Text(item.date,format:.dateTime.hour(.twoDigits(amPM:.omitted)).minute()).font(.system(.headline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
+                Text(item.date,format:.dateTime.hour(.twoDigits(amPM:.omitted)).minute()).font(.system(.headline, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(Color.blue)
                 if first {
                     if !Calendar.current.isDate(item.date,equalTo:Date(),toGranularity:.year){Text(item.date,format:.dateTime.year())}
                     Text(item.date,format:.dateTime.month().day())
@@ -152,8 +151,8 @@ struct TimelineRow:View {
                 Path { p in
                     let x=min(column,105)+11
                     p.move(to:CGPoint(x:x,y:firstRow ? axis:0));p.addLine(to:CGPoint(x:x,y:lastRow ? axis:g.size.height))
-                }.stroke(Color("JournalRule"),lineWidth:1)
-                Circle().fill(accent).frame(width:7,height:7).position(x:min(column,105)+11,y:axis)
+                }.stroke(Color.secondary.opacity(0.24),lineWidth:0.75)
+                Circle().fill(Color.blue).frame(width:5,height:5).position(x:min(column,105)+11,y:axis)
             }
         }
     }

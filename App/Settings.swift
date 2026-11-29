@@ -74,7 +74,15 @@ struct Settings:View {
             Form {
                 Section("个人资料") {
                     PhotosPicker(selection: $avatarPick, matching: .images) {
-                        Label("更换头像", systemImage: "person.crop.circle")
+                        HStack(spacing: 12) {
+                            if let avatar = UIImage(data: avatarData) {
+                                Image(uiImage: avatar).resizable().scaledToFill()
+                                    .frame(width: 36, height: 36).clipShape(Circle()).accessibilityHidden(true)
+                            } else {
+                                Image(systemName: "person.crop.circle").font(.title2)
+                            }
+                            Text("更换头像")
+                        }
                     }
                     .task(id: avatarPick) {
                         guard let avatarPick else { return }

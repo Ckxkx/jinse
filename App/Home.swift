@@ -246,7 +246,7 @@ private struct EventCalendar: View {
                                 ZStack {
                                     if active { Circle().fill(Color.primary).frame(width: 31, height: 31) }
                                     if marked {
-                                        Circle().stroke(.blue, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4.4]))
+                                        Circle().stroke(Color.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4.4]))
                                             .frame(width: 38, height: 38)
                                     }
                                     Text(String(number)).foregroundStyle(active ? Color(uiColor: .systemBackground) : Color.primary)

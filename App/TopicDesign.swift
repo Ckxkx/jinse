@@ -35,8 +35,6 @@ struct CoverImage: View {
             Image(uiImage: image ?? UIImage(named: fallback) ?? UIImage())
                 .resizable().scaledToFill()
                 .frame(width: geometry.size.width, height: geometry.size.height)
-                .scaleEffect(thumbnail ? 1 : 1.2)
-                .offset(y: thumbnail ? 0 : geometry.size.height * 0.10)
                 .clipped()
         }
         .task(id: cover?.file ?? title) {
@@ -63,37 +61,49 @@ struct TopicBanner: View {
     let title: String
     @ObservedObject var book: Library
     let topInset: CGFloat
-    @State private var selection: PhotosPickerItem?
-    @State private var error = ""
+    @ScaledMetric(relativeTo: .largeTitle) private var originalTitleHeight: CGFloat = 41
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Spacer()
-                PhotosPicker(selection: $selection, matching: .images) {
-                    Image(systemName: "photo.badge.plus").frame(width: 44, height: 44)
-                        .background(.regularMaterial, in: Circle())
-                }.accessibilityLabel("更换封面")
-            }.foregroundStyle(.primary)
-            Spacer(minLength: 75)
-            Text(title).font(.largeTitle.bold()).foregroundStyle(.white)
-        }
-        .padding(.horizontal, 19).padding(.top, topInset + 4).padding(.bottom, 18)
-        .background {
-            CoverImage(title: title, book: book)
-                .overlay(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom))
-        }
-        .task(id: selection) {
-            guard let selection else { return }
-            do {
-                let cover = try await importCover(selection, into: book.media)
-                try Task.checkCancellation()
-                try book.saveTimeline(title, cover: cover, creating: false)
-            } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-        }
-        .alert("更换封面失败", isPresented: Binding(get: { !error.isEmpty }, set: { _ in error = "" })) {
-            Button("好") {}
-        } message: { Text(error) }
+        let originalHeight = topInset + 4 + 44 + 75 + originalTitleHeight + 18
+        Text(title).font(.title2.weight(.semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 19).padding(.bottom, 18).padding(.top, topInset)
+            .frame(maxWidth: .infinity, minHeight: originalHeight * 1.10, alignment: .bottomLeading)
+            .background {
+                CoverImage(title: title, book: book)
+                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom))
+            }
+    }
+}
+
+struct TimelineRowActions: ViewModifier {
+    let title: String
+    @ObservedObject var book: Library
+    let pinned: Bool
+    let togglePin: () -> Void
+    let delete: () -> Void
+    @State private var pickingCover = false
+    @State private var selection: PhotosPickerItem?
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button(action: delete) { Label("删除", systemImage: "trash") }.tint(.red)
+            }
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                Button(action: togglePin) { Label(pinned ? "取消置顶" : "置顶", systemImage: "pin") }.tint(.blue)
+                Button { pickingCover = true } label: { Label("更换封面", systemImage: "photo") }.tint(.indigo)
+            }
+            .photosPicker(isPresented: $pickingCover, selection: $selection, matching: .images)
+            .onChange(of: selection) { _, picked in
+                guard let picked else { return }
+                Task {
+                    do {
+                        let cover = try await importCover(picked, into: book.media)
+                        try book.saveTimeline(title, cover: cover, creating: false)
+                    } catch { book.error = error.localizedDescription }
+                }
+                selection = nil
+            }
     }
 }
 

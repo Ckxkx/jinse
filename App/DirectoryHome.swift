@@ -134,14 +134,8 @@ struct DirectoryHome:View {
                             }.buttonStyle(CollectionPress()).accessibilityIdentifier("collection."+row.id)
                             .listRowInsets(EdgeInsets(top: 0, leading: 19, bottom: 11, trailing: 19))
                             .listRowSeparator(.hidden).listRowBackground(Color.clear)
-                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                Button { deletion = row.title } label: { Label("删除", systemImage: "trash") }.tint(.red)
-                            }
-                            .swipeActions(edge: .trailing) {
-                                Button { togglePin(row.title) } label: {
-                                    Label(pins.contains(row.title) ? "取消置顶" : "置顶", systemImage: "pin")
-                                }.tint(.blue)
-                            }
+                            .modifier(TimelineRowActions(title: row.title, book: book, pinned: pins.contains(row.title),
+                                                         togglePin: { togglePin(row.title) }, delete: { deletion = row.title }))
                         }
                 }
         }.listStyle(.plain).scrollContentBackground(.hidden)

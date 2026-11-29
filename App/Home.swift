@@ -14,7 +14,8 @@ struct Home:View {
     @State private var topic="生活手记"
     @State private var scope:StateTag?
     @AppStorage("appearance") private var appearance = "system"
-    @State private var opened = false
+    @State private var tab = 0
+    @State private var calendarDate = Date()
     @State private var search=false
     @State private var settings=false
     @State private var create=false
@@ -25,14 +26,28 @@ struct Home:View {
     @ScaledMetric(relativeTo:.caption) var column:CGFloat=62
     var shown:[Moment] { book.items.filter { !$0.deleted && $0.topicName==topic && (scope==nil || scope==$0.status) && (query.isEmpty || [$0.title,$0.body,$0.place].contains { $0.localizedCaseInsensitiveContains(query) }) } }
     var body:some View {
-        NavigationStack {
+        TabView(selection:$tab) {
             DirectoryHome(book:book, settings:{ settings=true }) { filter, keyword in
                 topic=filter;scope=nil
                 query=keyword
                 search = !keyword.isEmpty
-                opened=true
+                calendarDate=book.items.first { !$0.deleted && $0.topicName==filter }?.date ?? Date()
+                tab=1
             }
-            .navigationDestination(isPresented:$opened){ timeline }
+            .tabItem { Label("首页",systemImage:"house") }.tag(0)
+            timeline.tabItem { Label("时间线",systemImage:"list.bullet") }.tag(1)
+            ScrollView {
+                DatePicker("日期", selection:$calendarDate, displayedComponents:.date)
+                    .datePickerStyle(.graphical).padding(.horizontal)
+                VStack(alignment:.leading,spacing:14){
+                    Text(topic).font(.headline)
+                    let events=book.items.filter { !$0.deleted && $0.topicName==topic && Calendar.current.isDate($0.date,inSameDayAs:calendarDate) }
+                    if events.isEmpty { Text("当天没有事件").foregroundStyle(.secondary) }
+                    ForEach(events){ item in
+                        Button {selected=item} label:{HStack{Text(item.date,style:.time).monospacedDigit();Text(item.heading);Spacer();Image(systemName:item.status.icon)}}
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding()
+            }.tabItem { Label("日历",systemImage:"calendar") }.tag(2)
         }
             .sheet(isPresented:$create){Composer(initial:nil,book:book,topic:topic)}
             .sheet(item:$selected){item in Detail(item:item,book:book)}

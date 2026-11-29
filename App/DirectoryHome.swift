@@ -69,6 +69,19 @@ struct DirectoryHome:View {
                             .frame(width:44,height:44)
                     }.accessibilityLabel("个人设置")
                 }.padding(.bottom,22)
+                HStack(spacing:9){
+                Image(systemName:"magnifyingglass").foregroundStyle(colors.secondary)
+                TextField("搜索",text:$keyword,prompt:Text("搜索").foregroundColor(colors.secondary))
+                    .focused($focused).submitLabel(.search)
+                if !keyword.isEmpty { Button {voice.stop();keyword=""} label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("清除搜索") }
+                Button {
+                    if voice.running {voice.stop()} else{focused=false;voice.start{keyword=$0}}
+                } label:{ Image(systemName:voice.running ? "stop.circle.fill":"mic.fill").frame(width:36,height:44) }
+                .foregroundStyle(voice.running ? colors.foreground:colors.secondary)
+                .accessibilityLabel(voice.running ? "停止听写":"语音搜索")
+            }.padding(.leading,14).padding(.trailing,3).frame(minHeight:44)
+                .modifier(DirectoryGlass())
+                .padding(.bottom,16)
                 Text("我的时间线").font(.subheadline.weight(.medium)).foregroundStyle(colors.secondary)
                     .padding(.leading,12).padding(.bottom,12)
                 if !book.ready { ProgressView("正在读取手记") }
@@ -96,21 +109,6 @@ struct DirectoryHome:View {
                 }
             }.padding(.horizontal,16).padding(.top,12).frame(maxWidth:.infinity,alignment:.leading)
         }.scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge:.bottom){
-            HStack(spacing:9){
-                Image(systemName:"magnifyingglass").foregroundStyle(colors.secondary)
-                TextField("搜索",text:$keyword,prompt:Text("搜索").foregroundColor(colors.secondary))
-                    .focused($focused).submitLabel(.search)
-                if !keyword.isEmpty { Button {voice.stop();keyword=""} label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("清除搜索") }
-                Button {
-                    if voice.running {voice.stop()} else{focused=false;voice.start{keyword=$0}}
-                } label:{ Image(systemName:voice.running ? "stop.circle.fill":"mic.fill").frame(width:36,height:44) }
-                .foregroundStyle(voice.running ? colors.foreground:colors.secondary)
-                .accessibilityLabel(voice.running ? "停止听写":"语音搜索")
-            }.padding(.leading,14).padding(.trailing,3).frame(minHeight:44)
-                .modifier(DirectoryGlass())
-                .padding(.horizontal,16).padding(.vertical,8)
-        }
         .background(colors.background.ignoresSafeArea()).foregroundStyle(Color.primary).tint(colors.foreground)
         .onDisappear{voice.stop()}
         .onChange(of:phase){_,new in if new != .active && voice.recording {voice.stop()}}

@@ -23,7 +23,7 @@ struct Home:View {
     @State private var selected:Moment?
     @State private var asset:Attachment?
     @Environment(\.scenePhase) var phase
-    @ScaledMetric(relativeTo:.headline) var column:CGFloat=72
+    @ScaledMetric(relativeTo:.headline) var column:CGFloat=64
     func visibleEvents(in topic: String) -> [Moment] { book.events.filter { !$0.deleted && $0.topicName==topic && (scope==nil || scope==$0.status) && (query.isEmpty || [$0.title,$0.body,$0.place].contains { $0.localizedCaseInsensitiveContains(query) }) } }
     var body:some View {
         TabView(selection:$tab) {
@@ -66,7 +66,7 @@ struct Home:View {
     private func timeline(topic: String) -> some View {
         let shown = visibleEvents(in: topic)
         return GeometryReader { geometry in
-            VStack(spacing: 0) {
+            ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     VStack(spacing: 0) {
                         TopicBanner(title: topic, book: book, topInset: geometry.safeAreaInsets.top).id(topic)
@@ -115,7 +115,7 @@ struct Home:View {
                         }
                     }
                 }
-                .contentMargins(.bottom, 20, for: .scrollContent)
+                .contentMargins(.bottom, 80, for: .scrollContent)
                 Button { composerTopic = topic } label: {
                     Image(systemName: "plus").font(.title2.weight(.semibold))
                         .frame(width: 48, height: 48).foregroundStyle(.white)
@@ -123,11 +123,7 @@ struct Home:View {
                 }
                 .accessibilityLabel("添加事件").disabled(!book.ready)
                 .padding(.horizontal, 19).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea(edges: .bottom))
             }
-            .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
             .background(Color(uiColor: .systemGroupedBackground))
             .ignoresSafeArea(edges: .top)
         }
@@ -166,21 +162,21 @@ struct TimelineRow:View {
                 }
             }.font(.caption).foregroundStyle(.secondary).frame(width:min(column,105),alignment:.trailing)
             Color.clear.frame(width:22)
-            VStack(alignment:.leading,spacing:7) {
+            VStack(alignment:.leading,spacing:9) {
                 ViewThatFits(in:.horizontal) {
                     HStack(alignment:.firstTextBaseline){title.fixedSize();status.fixedSize()}
                     VStack(alignment:.leading,spacing:5){title;status}
                 }
-                if !item.title.isEmpty && !item.body.isEmpty { Button(action:open){Text(item.body).font(.body).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
+                if !item.title.isEmpty && !item.body.isEmpty { Button(action:open){Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineSpacing(3).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
                 if !item.media.isEmpty { Gallery(media:item.media,dir:dir,preview:preview) }
             }.frame(maxWidth:.infinity,alignment:.leading)
-        }.padding(.bottom,lastRow ? 0 : (nextDay ? 32:16))
+        }.padding(.bottom,lastRow ? 0 : (nextDay ? 44:30))
         .background(alignment:.topLeading){
             GeometryReader { g in
                 Path { p in
                     let x=min(column,105)+11
                     p.move(to:CGPoint(x:x,y:firstRow ? axis:0));p.addLine(to:CGPoint(x:x,y:lastRow ? axis:g.size.height))
-                }.stroke(Color.secondary.opacity(0.24),lineWidth:0.75)
+                }.stroke(Color.secondary.opacity(0.38),lineWidth:1.6)
                 Circle().fill(Color.blue).frame(width:5,height:5).position(x:min(column,105)+11,y:axis)
             }
         }
@@ -199,7 +195,7 @@ struct TimelineRow:View {
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? item.title : cleaned
     }
-    var title:some View { Button(action:open){Text(displayTitle).font(item.title.isEmpty ? .body:.headline).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
+    var title:some View { Button(action:open){Text(displayTitle).font(item.title.isEmpty ? .body : .headline.weight(.bold)).multilineTextAlignment(.leading)}.buttonStyle(JournalPress()) }
     var status:some View { Menu { ForEach(StateTag.allCases,id:\.self){s in Button {change(s)} label:{Label(s.rawValue,systemImage:s.icon)} } } label:{Label(item.status.rawValue,systemImage:item.status.icon).font(.caption).foregroundStyle(accent)} }
 }
 struct Gallery:View {
@@ -277,17 +273,10 @@ private struct EventCalendar: View {
                                 .frame(width: 36, height: 36)
                                 .overlay(alignment: .topTrailing) {
                                     if marked {
-                                        Image(systemName: "bookmark.fill")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(Color(red: 0.78, green: 0.38, blue: 0.28))
-                                            .background {
-                                                Image(systemName: "bookmark.fill")
-                                                    .font(.system(size: 15, weight: .black))
-                                                    .foregroundStyle(Color(white: 0.97))
-                                            }
-                                            .rotationEffect(.degrees(12))
-                                            .shadow(color: .black.opacity(0.15), radius: 0.8, y: 0.7)
-                                            .offset(x: 2, y: -1)
+                                        Image("SpiderMask").resizable().scaledToFit()
+                                            .frame(width: 17, height: 19)
+                                            .rotationEffect(.degrees(10))
+                                            .offset(x: 4, y: -3)
                                             .accessibilityHidden(true)
                                     }
                                 }.frame(maxWidth: .infinity, minHeight: 44)
@@ -304,12 +293,19 @@ private struct EventCalendar: View {
                 Text(name).font(.headline).padding(.top, 8)
                 ForEach(sections[name] ?? []) { item in
                     Button { open(item) } label: {
-                        HStack {
-                            Text(item.date, style: .time).monospacedDigit()
-                            Text(item.heading).multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: item.status.icon)
-                        }.frame(minHeight: 40)
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(item.date, style: .time).font(.subheadline.weight(.semibold))
+                                .monospacedDigit().foregroundStyle(.blue)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(item.title.isEmpty ? item.body : item.title)
+                                    .font(.headline).lineLimit(item.title.isEmpty ? 3 : 2)
+                                if !item.title.isEmpty && !item.body.isEmpty {
+                                    Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: item.status.icon).foregroundStyle(.secondary)
+                        }.multilineTextAlignment(.leading).padding(12)
+                            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
             }

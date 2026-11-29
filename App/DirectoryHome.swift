@@ -72,11 +72,8 @@ struct DirectoryHome:View {
             VStack(alignment:.leading,spacing:0) {
                 HStack {
                     HStack(spacing: 10) {
-                        Image(systemName: "book.pages.fill")
-                            .font(.system(size: 21, weight: .medium))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(LinearGradient(colors: [.indigo, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 9))
+                        Image("JournalMark").resizable().frame(width: 34, height: 34)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             .accessibilityHidden(true)
                         Text("锦瑟手记").font(.title3.weight(.semibold))
                     }
@@ -106,7 +103,7 @@ struct DirectoryHome:View {
                         .foregroundStyle(Color.blue).disabled(!book.ready)
                 }.font(.subheadline.weight(.medium)).foregroundStyle(colors.secondary)
                     .padding(.leading,12).padding(.bottom,12)
-            }.padding(.top,12)
+            }.buttonStyle(.borderless).padding(.top,12)
                 .listRowInsets(EdgeInsets(top: 0, leading: 19, bottom: 0, trailing: 19))
                 .listRowSeparator(.hidden).listRowBackground(Color.clear)
                 if !book.ready { ProgressView("正在读取手记") }

@@ -11,32 +11,31 @@ struct Home:View {
     }
     @StateObject private var sync=SyncController()
     @State private var query=""
-    @State private var topic="生活手记"
+    @State private var route: String?
+    @State private var composerTopic: String?
     @State private var scope:StateTag?
     @AppStorage("appearance") private var appearance = "system"
     @State private var tab = 0
     @State private var calendarDate = Date()
-    @State private var insideTimeline = false
     @AppStorage("eventsAscending") private var ascending = false
     @State private var settings=false
-    @State private var create=false
     @State private var importing=false
     @State private var selected:Moment?
     @State private var asset:Attachment?
     @Environment(\.scenePhase) var phase
     @ScaledMetric(relativeTo:.headline) var column:CGFloat=72
-    var shown:[Moment] { book.events.filter { !$0.deleted && $0.topicName==topic && (scope==nil || scope==$0.status) && (query.isEmpty || [$0.title,$0.body,$0.place].contains { $0.localizedCaseInsensitiveContains(query) }) } }
+    func visibleEvents(in topic: String) -> [Moment] { book.events.filter { !$0.deleted && $0.topicName==topic && (scope==nil || scope==$0.status) && (query.isEmpty || [$0.title,$0.body,$0.place].contains { $0.localizedCaseInsensitiveContains(query) }) } }
     var body:some View {
         TabView(selection:$tab) {
             NavigationStack {
                 DirectoryHome(book:book, settings:{ settings=true }) { filter, keyword in
-                    topic=filter;scope=nil
+                    scope=nil
                     query=keyword
-                    insideTimeline = true
+                    route = filter
 
                 }
-                .navigationDestination(isPresented: $insideTimeline) {
-                    timeline.toolbarBackground(.hidden, for: .navigationBar).navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(item: $route) { topic in
+                    timeline(topic: topic).id(topic).toolbarBackground(.hidden, for: .navigationBar).navigationBarTitleDisplayMode(.inline)
                 }
             }
             .tabItem { Label("首页",systemImage:"house") }.tag(0)
@@ -44,7 +43,9 @@ struct Home:View {
                 EventCalendar(events: book.events.filter { !$0.deleted }, selected: $calendarDate) { selected = $0 }
             }.tabItem { Label("日历",systemImage:"calendar") }.tag(2)
         }
-            .sheet(isPresented:$create){Composer(initial:nil,book:book,topic:topic)}
+            .sheet(isPresented: Binding(get: { composerTopic != nil }, set: { if !$0 { composerTopic = nil } })) {
+                if let composerTopic { Composer(initial: nil, book: book, topic: composerTopic) }
+            }
             .sheet(item:$selected){item in Detail(item:item,book:book)}
             .sheet(item:$asset){Viewer(asset:$0,dir:book.media)}
             .sheet(isPresented:$settings,onDismiss:{importing=false}){Settings(book:book,sync:sync,importOnOpen:importing)}
@@ -62,8 +63,9 @@ struct Home:View {
         .onChange(of:book.items){_,_ in sync.schedule(book)}
         .onChange(of:phase){_,new in if new == .active {sync.schedule(book)} }
     }
-    private var timeline:some View {
-        GeometryReader { geometry in
+    private func timeline(topic: String) -> some View {
+        let shown = visibleEvents(in: topic)
+        return GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
                     TopicBanner(title: topic, book: book, topInset: geometry.safeAreaInsets.top).id(topic)
@@ -91,7 +93,7 @@ struct Home:View {
                             Label(!book.events.contains(where:{ !$0.deleted && $0.topicName == topic }) ? "从此刻开始" : "没有匹配的记录",systemImage:"book.pages")
                         } description:{ Text(!book.events.contains(where:{ !$0.deleted && $0.topicName == topic }) ? "记下今天做过的事，以及想留下的片刻。" : "试试其他关键词或状态。") } actions:{
                             if !book.events.contains(where:{!$0.deleted && $0.topicName==topic}) {
-                                Button("写下第一条记录"){create=true}
+                                Button("写下第一条记录"){composerTopic=topic}
                                 Button("导入已有数据"){importing=true;settings=true}
                             } else { Button("清除条件"){query="";scope=nil} }
                         }
@@ -114,7 +116,7 @@ struct Home:View {
             }
             .contentMargins(.bottom, 70, for: .scrollContent)
             .overlay(alignment: .bottomTrailing) {
-                Button { create = true } label: {
+                Button { composerTopic = topic } label: {
                     Image(systemName: "plus").font(.title2.weight(.semibold))
                         .frame(width: 52, height: 52).foregroundStyle(.white)
                         .background(Color.blue, in: Circle())
@@ -246,7 +248,7 @@ private struct EventCalendar: View {
                                 ZStack {
                                     if active { Circle().fill(Color.primary).frame(width: 31, height: 31) }
                                     if marked {
-                                        Circle().stroke(Color.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4.4]))
+                                        Circle().stroke(Color.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 9.85]))
                                             .frame(width: 38, height: 38)
                                     }
                                     Text(String(number)).foregroundStyle(active ? Color(uiColor: .systemBackground) : Color.primary)

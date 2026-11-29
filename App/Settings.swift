@@ -52,6 +52,23 @@ import UniformTypeIdentifiers
         catch{failure=error.localizedDescription}
     }
 }
+private enum DAVProvider: String, CaseIterable {
+    case nutstore = "坚果云", infini = "InfiniCLOUD", koofr = "Koofr", custom = "自定义"
+    var address: String {
+        switch self {
+        case .nutstore: "https://dav.jianguoyun.com/dav/"
+        case .koofr: "https://app.koofr.net/dav/Koofr/"
+        default: ""
+        }
+    }
+    static func matching(_ server: String) -> Self {
+        let host = URL(string: server)?.host?.lowercased() ?? ""
+        if host == "dav.jianguoyun.com" { return .nutstore }
+        if host == "app.koofr.net" { return .koofr }
+        if host.hasSuffix(".infini-cloud.net") || host.hasSuffix(".teracloud.jp") { return .infini }
+        return .custom
+    }
+}
 struct Settings:View {
     @AppStorage("profilePhoto") private var avatarData = Data()
     @State private var avatarPick: PhotosPickerItem?
@@ -61,6 +78,7 @@ struct Settings:View {
     let importOnOpen:Bool
     @Environment(\.dismiss) var dismiss
     @State private var config=Login.load()
+    @State private var chosenProvider: DAVProvider?
     @State private var choosing=false
     @State private var batch:ImportBatch?
     @State private var exporting:URL?
@@ -145,6 +163,21 @@ struct Settings:View {
                     Text(sync.state(book)+" · 待同步 "+String(sync.count(book))+" 条")
                     if let last=sync.last{Text("最近成功："+last.formatted(date:.abbreviated,time:.shortened)).font(.footnote)}
                     DisclosureGroup("WebDAV 连接与加密口令",isExpanded:$advanced){
+                        let provider = chosenProvider ?? DAVProvider.matching(config.server)
+                        Picker("服务商", selection: Binding(get: { provider }, set: { next in
+                            guard next != provider else { return }
+                            chosenProvider = next
+                            config.server = next.address
+                            config.user = ""
+                            config.password = ""
+                        })) {
+                            ForEach(DAVProvider.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        if provider == .infini {
+                            Text("在 My Page 启用 Apps Connection，复制专属 WebDAV Connection URL，使用 Connection ID 和 Apps Password 登录。").font(.footnote)
+                        } else if provider == .koofr || provider == .nutstore {
+                            Text("使用登录邮箱和服务商生成的应用密码。").font(.footnote)
+                        }
                         TextField("HTTPS 服务地址",text:$config.server).textInputAutocapitalization(.never).keyboardType(.URL)
                         TextField("远端目录",text:$config.folder)
                         TextField("服务器账号",text:$config.user).textInputAutocapitalization(.never)

@@ -26,10 +26,8 @@ struct DirectoryHome:View {
     let settings:()->Void
     let enter:(String,String)->Void
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.scenePhase) private var phase
     @FocusState private var focused:Bool
     @State private var keyword=""
-    @StateObject private var voice=SearchDictation()
     private var colors:DirectoryPalette { DirectoryPalette(dark:scheme == .dark) }
     private var records:[Moment] { book.items.filter{!$0.deleted} }
     private struct GroupRow:Identifiable {
@@ -63,7 +61,7 @@ struct DirectoryHome:View {
                 HStack {
                     Text("时间线").font(.largeTitle.bold())
                     Spacer()
-                    Button { voice.stop(); focused=false;settings() } label:{
+                    Button {  focused=false;settings() } label:{
                         Text("锦").font(.headline).foregroundStyle(.primary)
                             .frame(width:36,height:36).modifier(DirectoryGlass())
                             .frame(width:44,height:44)
@@ -73,12 +71,7 @@ struct DirectoryHome:View {
                 Image(systemName:"magnifyingglass").foregroundStyle(colors.secondary)
                 TextField("搜索",text:$keyword,prompt:Text("搜索").foregroundColor(colors.secondary))
                     .focused($focused).submitLabel(.search)
-                if !keyword.isEmpty { Button {voice.stop();keyword=""} label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("清除搜索") }
-                Button {
-                    if voice.running {voice.stop()} else{focused=false;voice.start{keyword=$0}}
-                } label:{ Image(systemName:voice.running ? "stop.circle.fill":"mic.fill").frame(width:36,height:44) }
-                .foregroundStyle(voice.running ? colors.foreground:colors.secondary)
-                .accessibilityLabel(voice.running ? "停止听写":"语音搜索")
+                if !keyword.isEmpty { Button {keyword=""} label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("清除搜索") }
             }.padding(.leading,14).padding(.trailing,3).frame(minHeight:44)
                 .modifier(DirectoryGlass())
                 .padding(.bottom,16)
@@ -90,7 +83,7 @@ struct DirectoryHome:View {
                     LazyVStack(spacing:12){
                         ForEach(groups){ row in
                             Button {
-                                voice.stop();focused=false;enter(row.title,row.query)
+                                focused=false;enter(row.title,row.query)
                             } label:{
                                 HStack(spacing:12){
                                     Image(row.icon).resizable().frame(width:48,height:48).clipShape(RoundedRectangle(cornerRadius:12))
@@ -110,9 +103,6 @@ struct DirectoryHome:View {
             }.padding(.horizontal,16).padding(.top,12).frame(maxWidth:.infinity,alignment:.leading)
         }.scrollDismissesKeyboard(.interactively)
         .background(colors.background.ignoresSafeArea()).foregroundStyle(Color.primary).tint(colors.foreground)
-        .onDisappear{voice.stop()}
-        .onChange(of:phase){_,new in if new != .active && voice.recording {voice.stop()}}
-        .alert("语音搜索",isPresented:Binding(get:{!voice.message.isEmpty},set:{_ in voice.message=""})){Button("好") {}} message:{Text(voice.message)}
     }
 }
 

@@ -68,30 +68,35 @@ struct Home:View {
         .onChange(of:phase){_,new in if new == .active {sync.schedule(book)} }
     }
     private var timeline:some View {
-            VStack(spacing:0) {
-                TopicBanner(title:topic,root:book.root).id(topic)
-                HStack {
-                    Text("事件").font(.headline)
-                    Spacer()
-                    Button { search.toggle(); if !search { query="" } } label:{Image(systemName:"magnifyingglass")}.accessibilityLabel("搜索")
-                    Menu { Button("全部状态"){scope=nil};ForEach(StateTag.allCases,id:\.self){ s in Button(s.rawValue){scope=s} } } label:{Image(systemName:scope==nil ? "line.3.horizontal.decrease.circle":"line.3.horizontal.decrease.circle.fill")}.accessibilityLabel("筛选状态")
-                    Button {settings=true} label:{Image(systemName:"gearshape")}.accessibilityLabel("设置")
-                }.buttonStyle(.borderless).padding()
-                if search { TextField("搜索标题、正文或地点",text:$query).textFieldStyle(.roundedBorder).padding(.horizontal) }
-                if let scope { Button("清除筛选 · "+scope.rawValue){self.scope=nil}.font(.caption).padding(6) }
-                if !book.ready { ProgressView("正在读取手记").frame(maxWidth:.infinity,maxHeight:.infinity) }
-                else if shown.isEmpty {
-                    ContentUnavailableView {
-                        Label(book.items.allSatisfy(\.deleted) ? "从此刻开始" : "没有匹配的记录",systemImage:"book.pages")
-                    } description:{ Text(book.items.allSatisfy(\.deleted) ? "记下今天做过的事，以及想留下的片刻。" : "试试其他关键词或状态。") } actions:{
-                        if !book.items.contains(where:{!$0.deleted && $0.topicName==topic}) {
-                            Button("写下第一条记录"){create=true}
-                            Button("导入已有数据"){importing=true;settings=true}
-                        } else { Button("清除条件"){query="";scope=nil} }
-                    }
-                } else {
-                    let rows=shown
-                    ScrollView {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    TopicBanner(title: topic, root: book.root, topInset: geometry.safeAreaInsets.top,
+                                ready: book.ready, back: { tab = 0 }, add: { create = true }).id(topic)
+
+                    HStack {
+                        Text("事件").font(.headline)
+                        Spacer()
+                        Button { search.toggle(); if !search { query="" } } label:{Image(systemName:"magnifyingglass")}.accessibilityLabel("搜索")
+                        Menu { Button("全部状态"){scope=nil};ForEach(StateTag.allCases,id:\.self){ s in Button(s.rawValue){scope=s} } } label:{Image(systemName:scope==nil ? "line.3.horizontal.decrease.circle":"line.3.horizontal.decrease.circle.fill")}.accessibilityLabel("筛选状态")
+                        Button {settings=true} label:{Image(systemName:"gearshape")}.accessibilityLabel("设置")
+                    }.buttonStyle(.borderless).padding(.horizontal, 14).frame(minHeight: 54)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 23))
+                        .padding(.horizontal, 19).padding(.top, 15)
+                    if search { TextField("搜索标题、正文或地点",text:$query).textFieldStyle(.roundedBorder).padding(.horizontal) }
+                    if let scope { Button("清除筛选 · "+scope.rawValue){self.scope=nil}.font(.caption).padding(6) }
+                    if !book.ready { ProgressView("正在读取手记").frame(maxWidth:.infinity,maxHeight:.infinity) }
+                    else if shown.isEmpty {
+                        ContentUnavailableView {
+                            Label(book.items.allSatisfy(\.deleted) ? "从此刻开始" : "没有匹配的记录",systemImage:"book.pages")
+                        } description:{ Text(book.items.allSatisfy(\.deleted) ? "记下今天做过的事，以及想留下的片刻。" : "试试其他关键词或状态。") } actions:{
+                            if !book.items.contains(where:{!$0.deleted && $0.topicName==topic}) {
+                                Button("写下第一条记录"){create=true}
+                                Button("导入已有数据"){importing=true;settings=true}
+                            } else { Button("清除条件"){query="";scope=nil} }
+                        }
+                    } else {
+                        let rows=shown
                         LazyVStack(spacing:0) {
                             ForEach(timelineRows(rows)) { row in
                                 let index=row.index,item=row.item
@@ -101,12 +106,15 @@ struct Home:View {
                                             column:column,dir:book.media,open:{selected=item},preview:{asset=$0},
                                             change:{ state in book.change(item){$0.status=state} })
                             }
-                        }.padding(.horizontal,14).padding(.top,20).padding(.bottom,90)
+                        }.padding(14)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 23))
+                            .padding(.horizontal, 19).padding(.vertical, 12)
                     }
                 }
-            }.background(paper).overlay(alignment:.bottomTrailing) {
-                if book.ready { Button {create=true} label:{Image(systemName:"plus").font(.title2).frame(width:52,height:52).background(accent,in:Circle()).foregroundStyle(paper)}.accessibilityLabel("添加记录").padding() }
             }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .ignoresSafeArea(edges: .top)
+        }
     }
 }
 struct RowIdentity:Identifiable {

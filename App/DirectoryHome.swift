@@ -86,27 +86,27 @@ struct DirectoryHome:View {
                 if !book.ready { ProgressView("正在读取手记") }
                 else if groups.isEmpty { ContentUnavailableView("没有匹配的时间线",systemImage:"magnifyingglass") }
                 else {
-                    LazyVStack(spacing:12){
+                    LazyVStack(spacing:11){
                         ForEach(groups){ row in
                             Button {
                                 focused=false;enter(row.title,row.query)
                             } label:{
-                                HStack(spacing:12){
+                                HStack(spacing:15){
                                     Image(row.icon).resizable().frame(width:38,height:38).clipShape(RoundedRectangle(cornerRadius:9))
                                     VStack(alignment:.leading,spacing:3){
                                         Text(row.title).font(.body).lineLimit(1)
                                         Text(row.metadata).font(.footnote).foregroundStyle(colors.secondary)
                                     }.frame(maxWidth:.infinity,alignment:.leading)
                                     Text("进入").font(.subheadline.weight(.semibold)).foregroundStyle(Color.blue)
-                                        .padding(.vertical,6).padding(.horizontal,16).background(colors.pill,in:Capsule()).fixedSize()
-                                }.padding(.horizontal,16).padding(.vertical,13)
-                                    .background(colors.card,in:RoundedRectangle(cornerRadius:22,style:.continuous))
-                                    .contentShape(RoundedRectangle(cornerRadius:22,style:.continuous))
+                                        .padding(.horizontal,12).frame(minWidth:68,minHeight:29).background(colors.pill,in:Capsule()).fixedSize()
+                                }.padding(.horizontal,14).padding(.vertical,10).frame(minHeight:65)
+                                    .background(colors.card,in:RoundedRectangle(cornerRadius:23,style:.continuous))
+                                    .contentShape(RoundedRectangle(cornerRadius:23,style:.continuous))
                             }.buttonStyle(CollectionPress()).accessibilityIdentifier("collection."+row.id)
                         }
                     }
                 }
-            }.padding(.horizontal,16).padding(.top,12).frame(maxWidth:.infinity,alignment:.leading)
+            }.padding(.horizontal,19).padding(.top,12).frame(maxWidth:.infinity,alignment:.leading)
         }.scrollDismissesKeyboard(.interactively)
         .background(colors.background.ignoresSafeArea()).foregroundStyle(Color.primary).tint(colors.foreground)
     }

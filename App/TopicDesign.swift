@@ -24,6 +24,11 @@ enum TopicDesign {
 }
 struct TopicBanner:View {
     let title:String,root:URL
+    let topInset: CGFloat
+    let ready: Bool
+    let back: () -> Void
+    let add: () -> Void
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var photo:UIImage?
     @State private var selected:PhotosPickerItem?
     @State private var error=""
@@ -32,37 +37,48 @@ struct TopicBanner:View {
         return root.appending(path:"cover-"+key+".jpg")
     }
     var body:some View {
-        VStack(spacing: 10) {
+        let compact = verticalSizeClass == .compact
+        let iconSize: CGFloat = compact ? 76 : 128
+        VStack(spacing: 0) {
+            HStack {
+                Button(action: back) {
+                    Image(systemName: "chevron.backward")
+                        .frame(width: 42, height: 42)
+                        .background(.thinMaterial, in: Circle())
+                }.accessibilityLabel("返回首页")
+                Spacer()
+                PhotosPicker(selection: $selected, matching: .images) {
+                    Image(systemName: "photo.badge.plus")
+                        .frame(width: 42, height: 42)
+                        .background(.thinMaterial, in: Circle())
+                }.accessibilityLabel("更换封面")
+            }
+            .foregroundStyle(.primary).padding(.horizontal, 19)
             Image(TopicDesign.icon(title))
-                .resizable().frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .resizable().frame(width: iconSize, height: iconSize)
+                .clipShape(RoundedRectangle(cornerRadius: iconSize * 0.22, style: .continuous))
                 .accessibilityHidden(true)
-            Text(title).font(.title2.bold()).foregroundStyle(.white)
-                .multilineTextAlignment(.center)
+                .padding(.top, compact ? 8 : 36)
+            Text(title).font(.title.bold()).multilineTextAlignment(.center)
+                .foregroundStyle(.white).padding(.horizontal, 19).padding(.top, 12)
+            Button(action: add) {
+                Label("添加记录", systemImage: "plus")
+                    .font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(.black.opacity(0.28), in: Capsule())
+            }.disabled(!ready).padding(.horizontal, 46).padding(.top, compact ? 12 : 28)
         }
-        .padding(.horizontal, 48).padding(.vertical, 30)
-        .frame(maxWidth: .infinity)
+        .padding(.top, topInset + 4).padding(.bottom, compact ? 14 : 28)
         .background {
             GeometryReader { geometry in
                 Image(uiImage: photo ?? UIImage(named: title == "海岸散步" ? "sample-sea" : "sample-cafe") ?? UIImage())
                     .resizable().scaledToFill()
                     .frame(width: geometry.size.width, height: geometry.size.height)
-                    .scaleEffect(1.2).blur(radius: 18)
-                    .overlay(Color.black.opacity(0.38))
+                    .scaleEffect(1.25).blur(radius: 28)
+                    .overlay(LinearGradient(colors: [.black.opacity(0.56), .black.opacity(0.27)],
+                                            startPoint: .top, endPoint: .bottom))
                     .clipped()
             }
-            .mask(LinearGradient(stops: [
-                .init(color: .black, location: 0.90),
-                .init(color: .clear, location: 1)
-            ], startPoint: .top, endPoint: .bottom))
-        }
-        .overlay(alignment: .topTrailing) {
-            PhotosPicker(selection: $selected, matching: .images) {
-                Image(systemName: "photo.badge.plus")
-                    .foregroundStyle(.white).padding(8)
-                    .background(.black.opacity(0.22), in: Circle())
-                    .frame(width: 44, height: 44)
-            }.accessibilityLabel("更换封面").padding(4)
         }
         .task { photo = UIImage(contentsOfFile: file.path) }
         .onChange(of:selected){_,item in Task{do{

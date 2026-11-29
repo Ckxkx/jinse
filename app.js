@@ -262,18 +262,5 @@ for(const option of document.querySelectorAll('input[name=appearance]'))option.o
   applyAppearance(option.value)
   try{localStorage.setItem('jinse-appearance',option.value)}catch{}
 }
-const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
-if(Recognition){
-  const mic=$('voice'),recognizer=new Recognition()
-  let listening=false
-  recognizer.lang='zh-CN'
-  mic.hidden=false
-  recognizer.onstart=()=>{listening=true;mic.setAttribute('aria-pressed','true');$('voiceFeedback').textContent='正在听写…'}
-  recognizer.onend=()=>{listening=false;mic.setAttribute('aria-pressed','false');if($('voiceFeedback').textContent==='正在听写…')$('voiceFeedback').textContent=''}
-  recognizer.onresult=event=>{$('directoryQuery').value=event.results[0][0].transcript;renderDirectory()}
-  recognizer.onerror=()=>{$('voiceFeedback').textContent='听写未完成，请检查麦克风权限或使用键盘。'}
-  mic.onclick=()=>{try{if(listening)recognizer.stop();else recognizer.start()}catch{$('voiceFeedback').textContent='请稍后重试。'}}
-  window.addEventListener('hashchange',()=>{if(listening)recognizer.abort()})
-}
 await refresh()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})

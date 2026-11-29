@@ -112,12 +112,6 @@ body.directory main{width:min(540px,100%);padding:22px 16px 96px}
 .directory-search input::placeholder{color:var(--muted)}
 .search-symbol{width:13px;height:13px;border:1.6px solid var(--muted);border-radius:50%;position:relative}
 .search-symbol:after{content:"";width:6px;height:1.6px;background:var(--muted);position:absolute;left:8px;top:9px;transform:rotate(45deg)}
-#voice{width:32px;height:42px;position:relative;color:var(--muted)}
-#voice:before{content:"";position:absolute;top:9px;left:12px;width:6px;height:12px;border:1.5px solid;border-radius:7px}
-#voice:after{content:"";position:absolute;left:9px;top:16px;width:12px;height:10px;border:1.5px solid;border-top:0;border-radius:0 0 9px 9px}
-#voice[aria-pressed=true]{color:var(--ink);background:var(--pill);border-radius:999px}
-#voiceFeedback{position:fixed;bottom:calc(55px + env(safe-area-inset-bottom));color:var(--ink);background:var(--tile);padding:4px 10px;border-radius:6px}
-#voiceFeedback:empty{display:none}
 #appearanceDialog{height:auto;max-width:min(360px,calc(100% - 32px));inset:0;margin:auto;border:1px solid var(--line);border-radius:16px}
 #appearanceDialog fieldset{display:grid;gap:12px;border:0;padding:16px}
 #appearanceDialog label{display:flex;align-items:center;gap:10px}
@@ -138,7 +132,6 @@ input,textarea,select{background:var(--tile);color:var(--ink)}
 
 body .directory-search{position:static;transform:none;width:100%;margin:0 0 20px}
 .directory-header{margin-bottom:14px}
-#voiceFeedback{bottom:80px}
 nav.bottom-tabs{position:fixed;inset:auto auto calc(8px + env(safe-area-inset-bottom)) 50%;transform:translateX(-50%);width:min(360px,calc(100% - 32px));display:flex;align-items:stretch;gap:3px;padding:4px;margin:0;border-radius:40px;z-index:5;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
 .bottom-tabs a{flex:1;display:grid;place-items:center;align-content:center;gap:1px;min-height:44px;border-radius:28px;color:var(--muted);font:500 12px system-ui;text-decoration:none}
 .bottom-tabs a span{font:20px/20px system-ui;height:20px}

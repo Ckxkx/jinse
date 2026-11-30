@@ -73,6 +73,10 @@ struct Home:View {
 
                         HStack {
                             Text("事件").font(.headline)
+                            if book.ready {
+                                Text(shown.count.formatted()).font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
                             Spacer()
                             Menu {
                                 Picker("按事件时间排序", selection: $ascending) {
@@ -83,9 +87,8 @@ struct Home:View {
                                 Label(ascending ? "顺序" : "倒序", systemImage: "arrow.up.arrow.down").frame(minWidth: 44, minHeight: 44)
                             }.accessibilityLabel("事件排序")
                             Menu { Button("全部状态"){scope=nil};ForEach(StateTag.allCases,id:\.self){ s in Button(s.rawValue){scope=s} } } label:{Label("筛选", systemImage:scope==nil ? "line.3.horizontal.decrease.circle":"line.3.horizontal.decrease.circle.fill").frame(minWidth: 44, minHeight: 44)}.accessibilityLabel("筛选状态")
-                        }.labelStyle(.titleAndIcon).font(.subheadline).buttonStyle(.borderless).padding(.horizontal, 14).frame(minHeight: 54)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 23))
-                            .padding(.horizontal, 19).padding(.top, 15)
+                        }.labelStyle(.titleAndIcon).font(.subheadline).buttonStyle(.borderless)
+                            .padding(.horizontal, 23).padding(.top, 6)
                         if !query.isEmpty { Button("清除搜索 · "+query){query=""}.font(.caption).padding(6) }
                         if let scope { Button("清除筛选 · "+scope.rawValue){self.scope=nil}.font(.caption).padding(6) }
                         if !book.ready { ProgressView("正在读取手记").frame(maxWidth:.infinity,maxHeight:.infinity) }
@@ -111,7 +114,7 @@ struct Home:View {
                                 }
                             }.padding(14)
                                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 23))
-                                .padding(.horizontal, 19).padding(.vertical, 12)
+                                .padding(.horizontal, 19).padding(.top, 3).padding(.bottom, 12)
                         }
                     }
                 }
@@ -173,19 +176,20 @@ struct TimelineRow:View {
                 .anchorPreference(key: NodeCenter.self, value: .center) { $0 }
                 .frame(width: 22)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + baselineToCenter }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    title.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        title
+                        if !item.title.isEmpty && !item.body.isEmpty {
+                            Button(action: open) {
+                                Text(item.body)
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .lineSpacing(3).multilineTextAlignment(.leading)
+                            }.buttonStyle(JournalPress())
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                     StatusMenu(selection: Binding(get: { item.status }, set: change))
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + baselineToCenter }
-                }
-                if !item.title.isEmpty && !item.body.isEmpty {
-                    Button(action: open) {
-                        Text(item.body)
-                            .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
-                            .lineSpacing(3).multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(JournalPress())
                 }
                 if !item.media.isEmpty { Gallery(media:item.media,dir:dir,preview:preview) }
             }.frame(maxWidth:.infinity,alignment:.leading)

@@ -256,8 +256,8 @@ private struct EventCalendar: View {
     var body: some View {
         let byDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.date) }
         let day = calendar.startOfDay(for: selected)
-        let sections = Dictionary(grouping: byDay[day] ?? [], by: \.topicName)
-        VStack(alignment: .leading, spacing: 12) {
+        let agenda = (byDay[day] ?? []).sorted { $0.date < $1.date }
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Button { choosingDate = true } label: {
                     HStack {
@@ -280,7 +280,7 @@ private struct EventCalendar: View {
             if let start = calendar.dateInterval(of: .month, for: day)?.start,
                let days = calendar.range(of: .day, in: .month, for: day) {
                 let leading = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 5) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 1) {
                     ForEach(0..<7, id: \.self) { index in
                         Text(calendar.shortStandaloneWeekdaySymbols[(calendar.firstWeekday - 1 + index) % 7])
                             .font(.caption).foregroundStyle(.secondary)
@@ -312,24 +312,43 @@ private struct EventCalendar: View {
                     }
                 }
             }
-            if sections.isEmpty { Text("当天没有事件").foregroundStyle(.secondary).padding(.top) }
-            ForEach(sections.keys.sorted(), id: \.self) { name in
-                Text(name).font(.headline).padding(.top, 8)
-                ForEach(sections[name] ?? []) { item in
+            HStack(alignment: .firstTextBaseline) {
+                Text(selected, format: .dateTime.month().day().weekday(.wide))
+                    .font(.headline)
+                Spacer()
+                if !agenda.isEmpty {
+                    Text("\(agenda.count) 条记录").font(.caption).foregroundStyle(.secondary)
+                }
+            }.padding(.top, 12)
+
+            if agenda.isEmpty {
+                Text("当天没有事件").font(.subheadline).foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
+            }
+            LazyVStack(alignment: .leading, spacing: 16) {
+                ForEach(agenda) { item in
                     Button { open(item) } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(item.date, style: .time).font(.subheadline.weight(.semibold))
-                                .monospacedDigit().foregroundStyle(.blue)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(item.title.isEmpty ? item.body : item.title)
-                                    .font(.headline).lineLimit(item.title.isEmpty ? 3 : 2)
-                                if !item.title.isEmpty && !item.body.isEmpty {
-                                    Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                            StatusRing(status: item.status)
-                        }.multilineTextAlignment(.leading).padding(12)
-                            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text(verbatim: String(format: "%02d:%02d", calendar.component(.hour, from: item.date), calendar.component(.minute, from: item.date)))
+                                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.blue)
+                                Text(item.topicName).font(.caption).foregroundStyle(.secondary)
+                                Spacer(minLength: 4)
+                                StatusRing(status: item.status)
+                            }
+                            if !item.title.isEmpty {
+                                Text(item.title).font(.headline).lineLimit(2)
+                            }
+                            if !item.body.isEmpty {
+                                Text(item.body)
+                                    .font(item.title.isEmpty ? .body : .subheadline)
+                                    .foregroundStyle(item.title.isEmpty ? Color.primary : Color.secondary)
+                                    .lineLimit(3)
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
                 }
             }

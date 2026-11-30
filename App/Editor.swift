@@ -98,30 +98,55 @@ struct Detail:View {
     var current:Moment { book.items.first{$0.id==item.id} ?? book.items.first{$0.record==item.record && $0.ancestors.contains(item.id)} ?? item }
     var body:some View {
         NavigationStack{
-            ScrollView{VStack(alignment:.leading,spacing:18){
-                if !current.title.isEmpty { Text(current.title).font(.title2.bold()) }
-                StatusMenu(selection: Binding(get: { current.status }, set: { status in
-                    book.change(current) { $0.status = status }
-                }))
-                Text(current.date.formatted(date:.long,time:.shortened)).font(.subheadline).foregroundStyle(.secondary)
-                if !current.place.isEmpty{Text(current.place)}
-                if !current.body.isEmpty{Text(current.body).textSelection(.enabled)}
-                Gallery(media:current.media,dir:book.media){preview=$0}
-                Button("删除记录",role:.destructive){deleting=true}
-            }.padding().frame(maxWidth:.infinity,alignment:.leading)}.background(paper)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Text(current.date.formatted(date: .long, time: .shortened))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        StatusMenu(selection: Binding(get: { current.status }, set: { status in
+                            book.change(current) { $0.status = status }
+                        }))
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !current.title.isEmpty { Text(current.title).font(.title2.bold()) }
+                        if !current.body.isEmpty { Text(current.body).lineSpacing(3).textSelection(.enabled) }
+                    }
+                    if !current.place.isEmpty {
+                        Label(current.place, systemImage: "mappin")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if !current.media.isEmpty {
+                        Gallery(media: current.media, dir: book.media) { preview = $0 }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(paper)
+            .safeAreaInset(edge: .bottom) {
                 Button { dismiss() } label: {
                     Label("返回", systemImage: "chevron.backward")
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
                 }
-                .buttonStyle(.bordered).tint(.primary)
-                .padding(.horizontal).padding(.vertical, 8)
-                .background(.regularMaterial)
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary)
+                .padding(.bottom, 6)
             }
-            .toolbar { ToolbarItem(placement: .primaryAction) { Button("编辑") { editing = true } } }
+            .navigationTitle(current.topicName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Button("删除记录", role: .destructive) { deleting = true }
+                    } label: { Label("更多操作", systemImage: "ellipsis") }
+                }
+                ToolbarItem(placement: .primaryAction) { Button("编辑") { editing = true } }
+            }
             .sheet(isPresented:$editing){Composer(initial:current,book:book)}
             .sheet(item:$preview){Viewer(asset:$0,dir:book.media)}
             .confirmationDialog("移入最近删除？",isPresented:$deleting,titleVisibility:.visible){Button("删除，可在设置中恢复",role:.destructive){book.change(current){$0.deleted=true};dismiss()}}
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
